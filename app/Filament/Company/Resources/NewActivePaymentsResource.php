@@ -4,6 +4,7 @@ namespace App\Filament\Company\Resources;
 
 use App\Enums\ClientType;
 use App\Enums\PaymentType;
+use App\Enums\SdiStatus;
 use App\Enums\TaxType;
 use App\Filament\Company\Resources\NewActivePaymentsResource\Pages;
 use App\Filament\Company\Resources\NewActivePaymentsResource\RelationManagers;
@@ -77,9 +78,17 @@ class NewActivePaymentsResource extends Resource
 
                         // Query base con le stesse condizioni del relationship
                         $query = Invoice::query()
-                            ->whereNotNull('flow')                                      // solo le fatture nuove
-                            ->where('sdi_status', '!=', 'da_inviare')                   // solo le fatture inviate allo sdi
-                            ->whereNull('parent_id')                                    // escludo le note di credito
+                            ->whereNotNull('flow')                                                                  // solo le fatture nuove
+                            ->where(function ($q) {
+                                $q->whereIn('sdi_status', [SdiStatus::ACCETTATA, SdiStatus::DECORRENZA_TERMINI])    // solo le fatture accettate o in decorrenza termini
+                                    ->orWhere(function ($q2) {                                                      // o
+                                        $q2->where('sdi_status', SdiStatus::CONSEGNATA)                             // consegnate, solo verso privati (per loro non c'è accettazione)
+                                            ->whereHas('client', function ($clientQuery) {
+                                                $clientQuery->where('type', ClientType::PRIVATE);
+                                            });
+                                    });
+                            })
+                            ->whereNull('parent_id')                                                                // escludo le note di credito
                             ->with(['client', 'sectional']);
                             // ->where(function ($q) {
                             //     $q->whereHas('client', function ($clientQuery) {
