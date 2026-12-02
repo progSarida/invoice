@@ -80,7 +80,11 @@ class NewActivePaymentsResource extends Resource
                         $query = Invoice::query()
                             ->whereNotNull('flow')                                                                  // solo le fatture nuove
                             ->where(function ($q) {
-                                $q->whereIn('sdi_status', [SdiStatus::ACCETTATA, SdiStatus::DECORRENZA_TERMINI])    // solo le fatture accettate o in decorrenza termini
+                                $q->whereIn('sdi_status', [                                                         // solo le fatture accettate o in decorrenza termini
+                                        SdiStatus::ACCETTATA, 
+                                        SdiStatus::DECORRENZA_TERMINI,
+                                        SdiStatus::RIFIUTO_ARCHIVIATO
+                                    ])
                                     ->orWhere(function ($q2) {                                                      // o
                                         $q2->where('sdi_status', SdiStatus::CONSEGNATA)                             // consegnate, solo verso privati (per loro non c'è accettazione)
                                             ->whereHas('client', function ($clientQuery) {
