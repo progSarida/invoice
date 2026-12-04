@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE schema
-  PUBLIC "-//W3C//DTD XMLSchema 200102//EN" "http://www.w3.org/2001/XMLSchema.dtd"
- [
-   <!ATTLIST schema 
-     xmlns:ds CDATA #FIXED "http://www.w3.org/2000/09/xmldsig#">
-   <!ENTITY dsig 'http://www.w3.org/2000/09/xmldsig#'>
-   <!ENTITY % p ''>
-   <!ENTITY % s ''>
-  ]>
+<!-- Copia locale dello schema pubblicato su
+    http://www.w3.org/TR/2002/REC-xmldsig-core-20020212/xmldsig-core-schema.xsd
+    usata da App\Services\AndxorSoapService. Rispetto all'originale e' stato
+    rimosso solo il DOCTYPE (DTD XMLSchema, ATTLIST #FIXED di xmlns:ds ed
+    entita' dsig/p/s non usate nel documento), per evitare l'errore
+    "missing 'targetNamespace'" del SoapClient riscontrato sul server. -->
 
 <!-- Schema for XML Signatures
     http://www.w3.org/2000/09/xmldsig#
