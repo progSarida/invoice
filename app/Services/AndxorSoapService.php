@@ -67,14 +67,33 @@ class AndxorSoapService
         $options = [
             'trace' => true,
             'exceptions' => true,
-            'cache_wsdl' => \WSDL_CACHE_NONE,
+            // WSDL e schemi vengono messi in cache (memoria e disco) invece di
+            // essere riscaricati a ogni istanza del service
+            'cache_wsdl' => \WSDL_CACHE_BOTH,
             'soap_version' => SOAP_1_1,
         ];
+
+        // Lo schema della FatturaPA pubblicato da Andxor (userServices?xsd=2) importa
+        // lo schema della firma digitale da www.w3.org, che limita i download automatici
+        // e a volte risponde con una pagina al posto dell'XSD (errore "missing
+        // 'targetNamespace'"). Durante la creazione del client lo si legge quindi da una
+        // copia locale; gli altri URL restano invariati.
+        $previousLoader = libxml_get_external_entity_loader();
+        libxml_set_external_entity_loader(function ($public, $system, $context) use ($previousLoader) {
+            if ($system === 'http://www.w3.org/TR/2002/REC-xmldsig-core-20020212/xmldsig-core-schema.xsd') {
+                return resource_path('xsd/xmldsig-core-schema.xsd');
+            }
+
+            return $previousLoader ? $previousLoader($public, $system, $context) : $system;
+        });
 
         try {
             $this->client = new SoapClient($wsdl, $options);
         } catch (Exception $e) {
             throw new Exception('Errore nella connessione al servizio SOAP: ' . $e->getMessage());
+        } finally {
+            // Il loader serve solo durante il parsing di WSDL e schemi: si ripristina il precedente
+            libxml_set_external_entity_loader($previousLoader);
         }
     }
 
