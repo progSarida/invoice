@@ -32,8 +32,12 @@ use Illuminate\Support\Facades\Log;
  * Infine la nota di credito 003/01 viene collegata alla fattura di storno (punto 2),
  * in modo che i residui di fattura 002/01 e fattura di storno risultino a zero.
  *
+ * Due pulsanti distinti:
+ *  - make():               documenti di storno (punti 1 e 2), visibile solo finché lo storno non è stato eseguito
+ *  - makeCorrectInvoice(): fattura corretta (punto 3), visibile solo dopo lo storno e finché la fattura corretta non è stata creata
+ *
  * Il pulsante è visibile solo finché la correzione non è stata eseguita.
- * Da eliminare (file e riga in ListNewInvoices::getHeaderActions) a correzione eseguita.
+ * Da eliminare (file e righe in ListNewInvoices::getHeaderActions) a correzione eseguita.
  */
 class CorrezioneEsigibilitaIvaAction
 {
@@ -45,10 +49,11 @@ class CorrezioneEsigibilitaIvaAction
     protected const NOTE_NUMBER = 3;                                                                // nota di credito errata
     protected const MOTIVATION = 'Errata imputazione';                                              // motivazione della nuova nota di credito
 
+    // Pulsante 1: documenti di storno (nota di credito in split e fattura a storno della nota di credito errata)
     public static function make(): Action
     {
         return Action::make('correzione_esigibilita_iva')
-            ->label('Correzione Gestopark')
+            ->label('Storno Gestopark')
             ->icon('heroicon-o-wrench-screwdriver')
             ->color('danger')
             ->visible(function () {
@@ -56,8 +61,8 @@ class CorrezioneEsigibilitaIvaAction
                 return $documents && static::check(...$documents) === null;                         // nascosto se i documenti non ci sono o la correzione è già stata eseguita
             })
             ->requiresConfirmation()
-            ->modalHeading('Correzione esigibilità IVA Gestopark')
-            ->modalDescription('Verranno creati, con data di oggi e in stato "Da inviare": nota di credito in split payment a storno della fattura 002/01, fattura ad esigibilità immediata a storno della nota di credito 003/01 e fattura corretta ad esigibilità immediata. La nota di credito 003/01 verrà collegata alla fattura di storno.')
+            ->modalHeading('Correzione esigibilità IVA Gestopark - storno')
+            ->modalDescription('Verranno creati, con data di oggi e in stato "Da inviare": nota di credito in split payment a storno della fattura 002/01 e fattura ad esigibilità immediata a storno della nota di credito 003/01. La nota di credito 003/01 verrà collegata alla fattura di storno. La fattura corretta si crea dopo, con il pulsante "Fattura corretta Gestopark".')
             ->modalSubmitActionLabel('Crea documenti')
             ->action(function () {
                 $documents = static::findDocuments();
@@ -79,7 +84,7 @@ class CorrezioneEsigibilitaIvaAction
 
                 try {
                     Log::info('===== INIZIO CORREZIONE ESIGIBILITA IVA =====');
-                    [$newNote, $reversalInvoice, $correctInvoice] = DB::transaction(function () use ($invoice, $wrongNote, $motivationId) {
+                    [$newNote, $reversalInvoice] = DB::transaction(function () use ($invoice, $wrongNote, $motivationId) {
                         // Riallineo la fattura errata all'XML inviato (split payment).
                         // Update diretto senza eventi del modello, come per lo spostamento della nota più sotto
                         Invoice::whereKey($invoice->id)->update(['is_total_with_vat' => false]);
@@ -88,7 +93,6 @@ class CorrezioneEsigibilitaIvaAction
 
                         $newNote = static::createSplitNote($invoice, $motivationId);
                         $reversalInvoice = static::createImmediateInvoice($invoice, $wrongNote, $wrongNote);
-                        $correctInvoice = static::createImmediateInvoice($invoice, $invoice, null);
 
                         // Collego la nota di credito errata alla fattura di storno.
                         // Update diretto senza eventi del modello: l'hook 'updating' azzererebbe la rifatturazione delle spese postali
@@ -99,7 +103,7 @@ class CorrezioneEsigibilitaIvaAction
                         $reversalInvoice->refresh()->updateTotalNotes();                            // e sulla nuova
                         Log::info('Ricalcolati i totali note di credito');
 
-                        return [$newNote, $reversalInvoice, $correctInvoice];
+                        return [$newNote, $reversalInvoice];
                     });
                     Log::info('===== FINE CORREZIONE ESIGIBILITA IVA =====');
 
@@ -108,7 +112,6 @@ class CorrezioneEsigibilitaIvaAction
                         ->body(
                             'Nota di credito (split payment): ' . $newNote->getNewInvoiceNumber() . '<br>' .
                             'Fattura a storno della nota di credito: ' . $reversalInvoice->getNewInvoiceNumber() . '<br>' .
-                            'Fattura corretta: ' . $correctInvoice->getNewInvoiceNumber() . '<br>' .
                             'Controllarli prima dell\'invio allo SdI.'
                         )
                         ->success()
@@ -118,6 +121,61 @@ class CorrezioneEsigibilitaIvaAction
                     Log::error('Correzione esigibilità IVA fallita: ' . $e->getMessage());
                     Notification::make()
                         ->title('Errore: nessun documento creato')
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->persistent()
+                        ->send();
+                }
+            });
+    }
+
+    // Pulsante 2: fattura corretta ad esigibilità immediata (solo dopo il pulsante 1)
+    public static function makeCorrectInvoice(): Action
+    {
+        return Action::make('correzione_esigibilita_iva_fattura_corretta')
+            ->label('Fattura corretta Gestopark')
+            ->icon('heroicon-o-wrench-screwdriver')
+            ->color('danger')
+            ->visible(function () {
+                $documents = static::findDocuments();
+                return $documents && static::checkCorrectInvoice(...$documents) === null;           // nascosto se lo storno non è stato eseguito o la fattura corretta è già stata creata
+            })
+            ->requiresConfirmation()
+            ->modalHeading('Correzione esigibilità IVA Gestopark - fattura corretta')
+            ->modalDescription('Verrà creata, con data di oggi e in stato "Da inviare", la fattura corretta ad esigibilità immediata con le stesse voci della fattura 002/01.')
+            ->modalSubmitActionLabel('Crea fattura')
+            ->action(function () {
+                $documents = static::findDocuments();
+                $error = $documents ? static::checkCorrectInvoice(...$documents) : 'Documenti da correggere non trovati.';
+                if ($error) {
+                    Notification::make()
+                        ->title('Fattura corretta non creata')
+                        ->body($error)
+                        ->danger()
+                        ->persistent()
+                        ->send();
+                    return;
+                }
+                [$invoice] = $documents;
+
+                try {
+                    Log::info('===== INIZIO CORREZIONE ESIGIBILITA IVA - FATTURA CORRETTA =====');
+                    $correctInvoice = DB::transaction(fn () => static::createImmediateInvoice($invoice, $invoice, null));
+                    Log::info('===== FINE CORREZIONE ESIGIBILITA IVA - FATTURA CORRETTA =====');
+
+                    Notification::make()
+                        ->title('Fattura corretta creata')
+                        ->body(
+                            'Fattura corretta: ' . $correctInvoice->getNewInvoiceNumber() . '<br>' .
+                            'Controllarla prima dell\'invio allo SdI.'
+                        )
+                        ->success()
+                        ->persistent()
+                        ->send();
+                } catch (\Throwable $e) {
+                    Log::error('Correzione esigibilità IVA (fattura corretta) fallita: ' . $e->getMessage());
+                    Notification::make()
+                        ->title('Errore: fattura corretta non creata')
                         ->body($e->getMessage())
                         ->danger()
                         ->persistent()
@@ -172,6 +230,34 @@ class CorrezioneEsigibilitaIvaAction
             || $wrongNote->invoiceItems()->whereNotNull('postal_expense_id')->exists();
         if ($postal) {
             return 'I documenti contengono spese postali rifatturate: correzione da valutare a mano.';
+        }
+        return null;
+    }
+
+    // Controlli prima di creare la fattura corretta: in caso di problemi restituisce il messaggio di errore
+    protected static function checkCorrectInvoice(Invoice $invoice, Invoice $wrongNote): ?string
+    {
+        // lo storno è stato eseguito se la nota di credito errata è collegata alla fattura di storno creata dal pulsante 1
+        $reversalInvoice = $wrongNote->invoice;
+        $reversalDone = $reversalInvoice
+            && (int) $reversalInvoice->id !== (int) $invoice->id
+            && str_contains((string) $reversalInvoice->description, 'Fattura a storno totale della nota di credito n.ro ' . $wrongNote->getNewInvoiceNumber());
+        if (!$reversalDone) {
+            return 'Lo storno non è ancora stato eseguito: usare prima il pulsante "Storno Gestopark".';
+        }
+        if ($invoice->is_total_with_vat) {
+            return 'La fattura errata non è stata riportata in split payment.';
+        }
+        // la fattura corretta ha la stessa descrizione della fattura errata ed è successiva alla fattura di storno
+        $correctExists = Invoice::query()
+            ->where('company_id', $invoice->company_id)
+            ->where('client_id', $invoice->client_id)
+            ->where('doc_type_id', $invoice->doc_type_id)
+            ->where('description', $invoice->description)
+            ->where('id', '>', $reversalInvoice->id)
+            ->exists();
+        if ($correctExists) {
+            return 'La fattura corretta è già stata creata.';
         }
         return null;
     }
