@@ -150,8 +150,9 @@ class NewInvoiceResource extends Resource
                     ->tooltip(fn ($record) => $record->description)
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: false),
-                Tables\Columns\TextColumn::make('client.denomination')->label('Cliente')
+                Tables\Columns\TextColumn::make('client.denomination')->label('🔍 Cliente')
                     // ->numeric()
+                    ->searchable()                                          // incluso nella ricerca veloce [Ticket 281]
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: false),
                 Tables\Columns\TextColumn::make('invoice.id')->label('Fattura stornata')

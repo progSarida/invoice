@@ -234,6 +234,19 @@ class PassiveInvoice extends Model
     }
 
     /**
+     * Scope per fatture passive da pagare a un fornitore: esclude le autofatture
+     * (gruppo 'Autofatture') e le fatture estere che necessitano di autofattura (0000),
+     * che non sono oggetto di pagamento [Ticket 282]
+     */
+    public function scopePayable($query)
+    {
+        return $query->where('passive_invoices.doc_type', '!=', '0000')
+            ->whereDoesntHave('docType', function ($q) {
+                $q->whereHas('docGroup', fn ($qGroup) => $qGroup->where('name', 'Autofatture'));
+            });
+    }
+
+    /**
      * Tolleranza sul residuo configurata per l'azienda di sessione.
      * Fuori dal contesto del tenant (code, comandi artisan, export) non c'è
      * azienda di sessione e torna 0, quindi gli scope restano espliciti e
@@ -376,12 +389,17 @@ class PassiveInvoice extends Model
     public function updateParentNotes(): void
     {
         Log::info('Aggiornamento totale note di credito parent___________________________________________________________________________');
-        $totalNote = $this->total;
-        Log::info('Totale nota: ' . $totalNote);
-        if($this->parent->total_note)
-            $this->parent->total_note += $totalNote;
-        else
-            $this->parent->total_note = $totalNote;
-        $this->save();
+        // Ricalcolo dalle note collegate invece di sommare il totale della nota: la somma
+        // si ripeteva a ogni salvataggio di una voce e veniva salvata la nota, non il parent [Ticket 297]
+        $this->parent?->recalculateNotesTotal();
+    }
+
+    /**
+     * Ricalcola e salva il totale note (total_note) dalle note di variazione collegate:
+     * note di credito meno note di debito, come getNotesTotal() [Ticket 297]
+     */
+    public function recalculateNotesTotal(): void
+    {
+        $this->forceFill(['total_note' => $this->getNotesTotal()])->save();         // total_note non è fillable
     }
 }

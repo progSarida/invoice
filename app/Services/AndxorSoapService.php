@@ -1787,9 +1787,7 @@ Log::info('Update fattura ' . $el->getNewInvoiceNumber() . '--------------------
                         }
 
                         if($passiveInvoice->parent){                                                                // se è una nota di credito aggiorno il totale note del parent
-                            $parentNote = $passiveInvoice->parent->total_note;
-                            $newNote = $parentNote + $passiveInvoice->total;
-                            $passiveInvoice->parent->update(['total_note' => $newNote]);
+                            $passiveInvoice->parent->recalculateNotesTotal();                                       // ricalcolo dalle note collegate invece di sommare [Ticket 297]
                         }
 
                         $invoiceNumber++;                                                                           // incremento il contatore di fatture passive
@@ -1864,9 +1862,7 @@ Log::info('Update fattura ' . $el->getNewInvoiceNumber() . '--------------------
                         }
 
                         if($passiveInvoice->parent){                                                                // se è una nota di credito aggiorno il totale note del parent
-                            $parentNote = $passiveInvoice->parent->total_note;
-                            $newNote = $parentNote + $passiveInvoice->total;
-                            $passiveInvoice->parent->update(['total_note' => $newNote]);
+                            $passiveInvoice->parent->recalculateNotesTotal();                                       // ricalcolo dalle note collegate invece di sommare [Ticket 297]
                         }
 
                         $invoiceNumber++;                                                                           // incremento il contatore di fatture passive

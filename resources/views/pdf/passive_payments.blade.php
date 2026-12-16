@@ -54,7 +54,7 @@
         // Closure e non funzione: due viste che dichiarano la stessa funzione andrebbero in conflitto
         $euroFormat = fn ($value) => number_format((float) $value, 2, ',', '.') . ' €';
     @endphp
-    <h2 style="text-align: center"><u>Elenco Pagamenti Passivi {{ $supplier }}</u></h2>
+    <h2 style="text-align: center"><u>Elenco Pagamenti {{ $supplier }}</u></h2>
     @if(!empty($filters))
         <p><strong>Filtri applicati:</strong></p>
         <ul>
@@ -67,8 +67,9 @@
                     'select_doc_type' => 'Tipo documento',
                     'exclude_doc_type' => 'Tipo documento escluso',
                     'withholdings' => 'Ritenuta d\'acconto',
-                    'payment_date_range' => 'Pagamento',
-                    'registration_date_range' => 'Registrazione',
+                    'invoice_date_range' => 'Data fattura',             // [Ticket 293]
+                    'payment_date_range' => 'Data pagamento',
+                    'registration_date_range' => 'Data registrazione',
                 ];
                 $fieldValues = [
                     'validated' => [
@@ -88,8 +89,8 @@
                     $label = $fieldTranslations[$field] ?? ucfirst($field);
                     $displayValues = [];
 
-                    if (in_array($field, ['payment_date_range', 'registration_date_range'])) {
-                        $prefix = $field === 'payment_date_range' ? 'payment' : 'registration';
+                    if (in_array($field, ['invoice_date_range', 'payment_date_range', 'registration_date_range'])) {
+                        $prefix = str_replace('_date_range', '', $field);  // invoice, payment o registration [Ticket 293]
                         $from = $data[$prefix . '_from_date'] ?? null;
                         $to = $data[$prefix . '_to_date'] ?? null;
 

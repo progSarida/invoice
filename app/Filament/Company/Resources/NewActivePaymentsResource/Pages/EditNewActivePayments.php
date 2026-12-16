@@ -93,8 +93,8 @@ class EditNewActivePayments extends EditRecord
     {
         return Actions\DeleteAction::make('delete')
                 ->requiresConfirmation()
-                ->modalHeading('Conferma eliminazione pagamento')
-                ->modalDescription('Sei sicuro di voler eliminare questo pagamento? Questa azione non può essere annullata.')
+                ->modalHeading('Conferma eliminazione riscossione')
+                ->modalDescription('Sei sicuro di voler eliminare questa riscossione? Questa azione non può essere annullata.')
                 ->modalSubmitActionLabel('Elimina')
                 ->modalCancelActionLabel('Annulla');
     }

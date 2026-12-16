@@ -48,9 +48,9 @@ class NewActivePaymentsResource extends Resource
 {
     protected static ?string $model = ActivePayments::class;
 
-    public static ?string $pluralModelLabel = 'Pagamenti attivi';
+    public static ?string $pluralModelLabel = 'Riscossioni';                               // ex 'Pagamenti attivi' [Ticket 282]
 
-    public static ?string $modelLabel = 'Pagamento attivo';
+    public static ?string $modelLabel = 'Riscossione';                                     // ex 'Pagamento attivo' [Ticket 282]
 
     protected static ?string $navigationIcon = 'fluentui-payment-20-o';
 
@@ -352,7 +352,7 @@ class NewActivePaymentsResource extends Resource
                     ->suffix('€')
                     ->columnSpan(2),
                 Forms\Components\DatePicker::make('payment_date')
-                    ->label('Data pagamento')
+                    ->label('Data riscossione')
                     ->extraInputAttributes(['class' => 'text-center'])
                     ->disabled(fn ($get, $livewire) => $livewire instanceof ViewRecord || $get('validated'))
                     ->reactive()
@@ -444,7 +444,7 @@ class NewActivePaymentsResource extends Resource
                 Forms\Components\Select::make('payment_type')
                     ->label('Metodo di pagamento')
                     ->options(
-                        collect(PaymentType::cases())
+                        collect(PaymentType::sdiCases())                         // solo metodi con codice SdI [Ticket 307]
                             ->sortBy(fn (PaymentType $type) => $type->getOrder())
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->value => $type->getLabel()
@@ -559,7 +559,7 @@ class NewActivePaymentsResource extends Resource
                     })
                     ->toggleable(isToggledHiddenByDefault: false),
                 Tables\Columns\TextColumn::make('payment_date')
-                    ->label('Data pagamento')
+                    ->label('Data riscossione')
                     ->getStateUsing(function ($record) {
                         return $record->payment_date
                             ? Carbon::parse($record->payment_date)->format('d/m/Y')
@@ -745,7 +745,7 @@ class NewActivePaymentsResource extends Resource
                 SelectFilter::make('payment_type')
                     ->label('Metodo di pagamento')
                     ->options(
-                        collect(PaymentType::cases())
+                        collect(PaymentType::sdiCases())                         // solo metodi con codice SdI [Ticket 307]
                             ->sortBy(fn (PaymentType $type) => $type->getOrder())
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->value => $type->getLabel()                            // sui pagamenti attivi è salvato il value
@@ -892,7 +892,7 @@ class NewActivePaymentsResource extends Resource
                     ->columns(2)
                     ->form([
                         DatePicker::make('payment_from_date')
-                            ->label('Pagamento da')
+                            ->label('Data riscossione da')
                             ->extraInputAttributes(['class' => 'text-center'])
                             ->live(debounce: 1000) // <--- Fondamentale per attivare afterStateUpdated
                             ->afterStateUpdated(function ($state, Set $set) {
@@ -902,7 +902,7 @@ class NewActivePaymentsResource extends Resource
                             })
                             ->columnSpan(1),
                         DatePicker::make('payment_to_date')
-                            ->label('Pagamento a')
+                            ->label('Data riscossione a')
                             ->extraInputAttributes(['class' => 'text-center'])
                             ->columnSpan(1),
                     ])
@@ -916,19 +916,59 @@ class NewActivePaymentsResource extends Resource
                     })
                     ->indicateUsing(function (array $data): ?string {
                         if ($data['payment_from_date'] && $data['payment_to_date']) {
-                            return "Pagamento dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
+                            return "Data riscossione dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
                         }
                         if ($data['payment_from_date']) {
-                            return "Pagamento dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y');
+                            return "Data riscossione dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y');
                         }
                         if ($data['payment_to_date']) {
-                            return "Pagamento al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
+                            return "Data riscossione al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
                         }
                         return null;
                     })
-                    ->columnSpan(['default' => 'full', 'lg' => 6]),
+                    ->columnSpan(['default' => 'full', 'lg' => 3]),         // metà riga, accanto al filtro data fattura [Ticket 292]
+                Filter::make('invoice_date_range')                          // filtro per data della fattura [Ticket 292]
+                    ->columns(2)
+                    ->form([
+                        DatePicker::make('invoice_from_date')
+                            ->label('Data fattura da')
+                            ->extraInputAttributes(['class' => 'text-center'])
+                            ->live(debounce: 1000)                          // serve ad attivare afterStateUpdated
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                if ($state) {
+                                    $set('invoice_to_date', $state);
+                                }
+                            })
+                            ->columnSpan(1),
+                        DatePicker::make('invoice_to_date')
+                            ->label('Data fattura a')
+                            ->extraInputAttributes(['class' => 'text-center'])
+                            ->columnSpan(1),
+                    ])
+                    ->query(function (Builder $query, array $data) {
+                        // la data è quella della fattura collegata al pagamento
+                        if (! empty($data['invoice_from_date'])) {
+                            $query->whereHas('invoice', fn ($q) => $q->whereDate('invoice_date', '>=', $data['invoice_from_date']));
+                        }
+                        if (! empty($data['invoice_to_date'])) {
+                            $query->whereHas('invoice', fn ($q) => $q->whereDate('invoice_date', '<=', $data['invoice_to_date']));
+                        }
+                    })
+                    ->indicateUsing(function (array $data): ?string {
+                        if ($data['invoice_from_date'] && $data['invoice_to_date']) {
+                            return "Data fattura dal " . Carbon::parse($data['invoice_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['invoice_to_date'])->format('d/m/Y');
+                        }
+                        if ($data['invoice_from_date']) {
+                            return "Data fattura dal " . Carbon::parse($data['invoice_from_date'])->format('d/m/Y');
+                        }
+                        if ($data['invoice_to_date']) {
+                            return "Data fattura al " . Carbon::parse($data['invoice_to_date'])->format('d/m/Y');
+                        }
+                        return null;
+                    })
+                    ->columnSpan(['default' => 'full', 'lg' => 3]),
             // ],layout: FiltersLayout::AboveContentCollapsible)->filtersFormColumns(8)
-            ])->filtersFormColumns(6)->filtersFormWidth(MaxWidth::ThreeExtraLarge)
+            ])->filtersFormColumns(6)->filtersFormWidth(MaxWidth::FourExtraLarge)    // ex ThreeExtraLarge: più spazio per i due intervalli di date affiancati [Ticket 292]
             ->deferFilters()                                    // i filtri si applicano solo cliccando il pulsante
             ->filtersApplyAction(
                 fn (Tables\Actions\Action $action) => $action

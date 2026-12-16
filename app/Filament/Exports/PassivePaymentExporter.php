@@ -74,7 +74,7 @@ class PassivePaymentExporter extends Exporter
         $append1 = $export->successful_rows === 1 ? 'riga è stata' : 'righe sono state';
         $failedRowsCount = $export->getFailedRowsCount();
         $append2 = $export->successful_rows === 1 ? 'riga ha ' : 'righe hanno';
-        $body = 'L\'esportazione dei pagamenti passivi è stata completata e ' . number_format($export->successful_rows) . ' ' . $append1 . ' esportate.';
+        $body = 'L\'esportazione dei pagamenti è stata completata e ' . number_format($export->successful_rows) . ' ' . $append1 . ' esportate.';
 
         if ($failedRowsCount) {
             $body .= '<br>' . number_format($failedRowsCount) . ' ' . $append2 . ' fallito l\'esportazione.';

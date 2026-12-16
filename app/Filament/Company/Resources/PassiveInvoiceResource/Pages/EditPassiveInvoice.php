@@ -9,6 +9,7 @@ use App\Models\PiValidation;
 use Carbon\Carbon;
 use Filament\Actions;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Colors\Color;
@@ -118,6 +119,8 @@ class EditPassiveInvoice extends EditRecord
                         $record->update([
                             'pi_validation_id' => $data['pi_validation_id']
                         ]);
+
+                        $this->dispatch('refreshPassivePayments');                                      // aggiorno la scheda Pagamenti (pulsante "Nuovo") [Ticket 284]
                     })
                     ->color(Color::rgb('rgb(51, 204, 51)')),
                 Actions\Action::make('no_validate')
@@ -147,8 +150,90 @@ class EditPassiveInvoice extends EditRecord
                         }
 
                         $record->update([ 'pi_validation_id' => null ]);
+
+                        $this->dispatch('refreshPassivePayments');                                      // aggiorno la scheda Pagamenti (pulsante "Nuovo") [Ticket 284]
                     })
                     ->color('danger'),
+                // Aggiunge testo alla descrizione senza sbloccare la pagina: serve per le fatture
+                // (Enel, Iliad, ...) il cui file non riporta il periodo di fatturazione [Ticket 278]
+                Actions\Action::make('update_description')
+                    ->label('Aggiorna descrizione')
+                    ->icon('heroicon-o-pencil-square')
+                    ->modalHeading('Aggiorna descrizione')
+                    ->modalDescription('Il testo inserito viene aggiunto in coda alla descrizione della fattura.')
+                    ->modalSubmitActionLabel('Aggiungi')
+                    ->form([
+                        Textarea::make('text')
+                            ->label('Testo da aggiungere')
+                            ->rows(4)
+                            ->required(),
+                    ])
+                    ->action(function (PassiveInvoice $record, array $data) {
+                        $current = trim((string) $record->description);
+                        $text = trim($data['text']);
+
+                        $record->update([
+                            'description' => filled($current) ? $current . "\n" . $text : $text,   // a capo tra il testo esistente e quello nuovo
+                        ]);
+
+                        // Aggiorno solo il campo visualizzato: refreshFormData() riempirebbe di nuovo tutto il form
+                        // dai dati già formattati (es. 'Totale pagato' = '1.234,56') e number_format() andrebbe in errore
+                        $this->data['description'] = $record->description;
+
+                        Notification::make()
+                            ->title('Descrizione aggiornata')
+                            ->success()
+                            ->send();
+                    })
+                    ->color('info'),
+                // Collega una nota di variazione alla fattura che rettifica, senza sbloccare la pagina:
+                // serve quando l'XML della nota non riporta i dati della fattura collegata [Ticket 297]
+                Actions\Action::make('link_parent')
+                    ->label('Collega fattura stornata')
+                    ->icon('heroicon-o-link')
+                    ->visible(fn (PassiveInvoice $record) => DocType::with('docGroup')->where('name', $record->doc_type)->first()?->docGroup?->name === 'Note di variazione')
+                    ->modalHeading('Collega fattura stornata')
+                    ->modalDescription('Seleziona la fattura del fornitore a cui si riferisce la nota.')
+                    ->modalSubmitActionLabel('Collega')
+                    ->form([
+                        Select::make('parent_id')
+                            ->label('Fattura stornata')
+                            ->options(fn (PassiveInvoice $record) => PassiveInvoice::query()
+                                ->where('supplier_id', $record->supplier_id)
+                                ->whereKeyNot($record->id)
+                                ->whereHas('docType.docGroup', fn ($q) => $q->whereIn('name', ['Fatture', 'Autofatture']))
+                                ->orderBy('invoice_date', 'desc')
+                                ->get()
+                                ->mapWithKeys(fn (PassiveInvoice $invoice) => [
+                                    $invoice->id => "Fattura n. {$invoice->number} del {$invoice->invoice_date->format('d/m/Y')} - € " . number_format((float) $invoice->total, 2, ',', '.'),
+                                ])
+                                ->toArray())
+                            ->default(fn (PassiveInvoice $record) => $record->parent_id)
+                            ->searchable()
+                            ->required(),
+                    ])
+                    ->action(function (PassiveInvoice $record, array $data) {
+                        $oldParent = $record->parent;
+
+                        $record->update(['parent_id' => $data['parent_id']]);
+                        $record->load('parent');
+
+                        // ricalcolo il totale note della nuova fattura e, se è cambiata, di quella collegata prima
+                        $record->parent?->recalculateNotesTotal();
+                        if ($oldParent && $oldParent->id !== $record->parent_id) {
+                            $oldParent->recalculateNotesTotal();
+                        }
+
+                        // aggiorno solo il campo visualizzato (vedi 'Aggiorna descrizione')
+                        $this->data['parent_id'] = $record->parent_id;
+
+                        Notification::make()
+                            ->title('Nota collegata')
+                            ->body("Fattura stornata: n. {$record->parent->number} del {$record->parent->invoice_date->format('d/m/Y')}")
+                            ->success()
+                            ->send();
+                    })
+                    ->color('info'),
                 // Actions\DeleteAction::make()
                 //     ->visible(fn (): bool => Auth::user()->isManager()),
             ])

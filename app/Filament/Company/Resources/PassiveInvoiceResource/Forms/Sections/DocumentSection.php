@@ -26,6 +26,7 @@ class DocumentSection
                 ->columnSpan(7)
                 ->options(function (Get $get) {
                     $docs = DocType::select('doc_types.name', 'doc_types.description')
+                        ->orderBy('doc_types.description')                          // ordine alfabetico per descrizione [Ticket 273]
                         ->get();
                     return $docs->pluck('description', 'name')->toArray();
                 })

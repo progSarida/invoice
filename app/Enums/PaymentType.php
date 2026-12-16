@@ -35,6 +35,9 @@ enum PaymentType: string implements HasLabel, HasColor, HasDescription
     case MP21 = 'mp21';
     case MP22 = 'mp22';
     case MP23 = 'mp23';
+    // Metodo interno, senza codice MP nelle specifiche SdI: solo per il passivo,
+    // non va mai proposto sul lato attivo perché finirebbe nell'XML inviato [Ticket 307]
+    case F24 = 'f24';
 
     public function getDescription(): string
     {
@@ -65,7 +68,8 @@ enum PaymentType: string implements HasLabel, HasColor, HasDescription
             self::MP20 => 'SEPA Direct Debit CORE',
             self::MP21 => 'SEPA Direct Debit B2B',
             self::MP22 => 'Trattenuta su somme già riscosse',
-            self::MP23 => 'PagoPA'
+            self::MP23 => 'PagoPA',
+            self::F24 => 'Modello F24',                                 // [Ticket 307]
         };
     }
 
@@ -98,7 +102,8 @@ enum PaymentType: string implements HasLabel, HasColor, HasDescription
             self::MP20 => 'SEPA Direct Debit CORE',
             self::MP21 => 'SEPA Direct Debit B2B',
             self::MP22 => 'Trattenuta su somme già riscosse',
-            self::MP23 => 'PagoPA'
+            self::MP23 => 'PagoPA',
+            self::F24 => 'F24',                                         // [Ticket 307]
         };
     }
 
@@ -132,6 +137,7 @@ enum PaymentType: string implements HasLabel, HasColor, HasDescription
             self::MP21 => '',
             self::MP22 => '',
             self::MP23 => '',
+            self::F24 => '',                                            // [Ticket 307]
         };
     }
 
@@ -161,7 +167,27 @@ enum PaymentType: string implements HasLabel, HasColor, HasDescription
             self::MP21 => 'MP21',
             self::MP22 => 'MP22',
             self::MP23 => 'MP23',
+            self::F24 => 'F24',                                         // codice interno, salvato così sul passivo [Ticket 307]
         };
+    }
+
+    /**
+     * Il metodo ha un codice MP previsto dalle specifiche SdI e può quindi
+     * comparire nell'XML di una fattura attiva [Ticket 307]
+     */
+    public function isSdi(): bool
+    {
+        return $this !== self::F24;
+    }
+
+    /**
+     * Metodi utilizzabili sul lato attivo: esclude quelli interni senza codice SdI [Ticket 307]
+     *
+     * @return array<self>
+     */
+    public static function sdiCases(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $type) => $type->isSdi()));
     }
 
     public function getOrder(): string | array | null

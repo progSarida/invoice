@@ -23,7 +23,7 @@ class ListPassivePayments extends ListRecords
             Actions\Action::make('stampa')
                 ->icon('heroicon-o-printer')
                 ->label('Stampa')
-                ->tooltip('Stampa elenco pagamenti passivi')
+                ->tooltip('Stampa elenco pagamenti')
                 ->color(Color::rgb('rgb(255, 0, 0)'))
                 ->action(function ($livewire) {
                     // Record della query filtrata della tabella: si stampa quello che si sta vedendo
@@ -57,7 +57,7 @@ class ListPassivePayments extends ListRecords
             ExportAction::make('esporta')
                 ->icon('heroicon-s-table-cells')
                 ->label('Esporta')
-                ->tooltip('Esporta elenco pagamenti passivi')
+                ->tooltip('Esporta elenco pagamenti')
                 ->color(Color::rgb('rgb(0,153,0)'))
                 ->exporter(PassivePaymentExporter::class)
         ];

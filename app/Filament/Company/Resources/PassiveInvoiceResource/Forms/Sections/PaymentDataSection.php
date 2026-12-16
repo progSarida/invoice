@@ -33,7 +33,7 @@ class PaymentDataSection
                     ->columnSpan(2)
                     ->options(
                         collect(PaymentType::cases())
-                            ->sortBy(fn (PaymentType $type) => $type->getOrder())
+                            ->sortBy(fn (PaymentType $type) => $type->getLabel(), SORT_NATURAL | SORT_FLAG_CASE)     // ordine alfabetico, ex getOrder() [Ticket 307]
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->getCode() => $type->getLabel()
                             ])

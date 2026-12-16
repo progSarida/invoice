@@ -119,8 +119,9 @@ class ClientResource extends Resource
                 Forms\Components\TextInput::make('address')->label('Indirizzo')
                     ->required()
                     ->maxLength(255)
-                    ->columnspan(5),
+                    ->columnspan(fn (callable $get) => $get('type') === ClientType::PUBLIC->value ? 5 : 6),     // senza link IPA occupa anche la sua colonna [Ticket 306]
                 Forms\Components\View::make('links.ipa-link')
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PUBLIC->value)                  // l'IPA riguarda solo le pubbliche amministrazioni [Ticket 306]
                     ->columnSpan(1),
                 Forms\Components\Select::make('city_id')->label('Città')
                     ->relationship(name: 'city', titleAttribute: 'name')
@@ -169,16 +170,16 @@ class ClientResource extends Resource
                     ->label('Data di nascita')
                     ->extraInputAttributes(['class' => 'text-center'])
                     ->date()
-                    ->visible(fn (callable $get) => $get('type') === 'private' && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
                     ->columnSpan(3),
                 Forms\Components\TextInput::make('birth_place')->label('Luogo di nascita')
                     ->maxLength(255)
-                    ->visible(fn (callable $get) => $get('type') === 'private' && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
                     ->columnspan(3),
                 Forms\Components\Placeholder::make('person')
                     ->label('')
                     ->content('')
-                    ->visible(fn (callable $get) => $get('type') === 'private' && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
                     ->columnspan(6),
                 Forms\Components\TextInput::make('tax_code')->label('Codice Fiscale')
                     ->maxLength(255)
@@ -192,23 +193,23 @@ class ClientResource extends Resource
                 Forms\Components\Placeholder::make('man_woman')
                     ->label('')
                     ->content('')
-                    ->visible(fn (callable $get) => $get('type') === 'private' && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
                     ->columnspan(2),
                 Forms\Components\TextInput::make('ipa_code')
                     ->label('Codice cliente (SDI)')
                     ->maxLength(255)
-                    ->visible(fn (callable $get) => $get('type') === 'private')
-                    ->required(fn (callable $get) => $get('type') === 'private')
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value)
+                    ->required(fn (callable $get) => $get('type') === ClientType::PRIVATE->value)
                     ->columnspan(2),
                 Forms\Components\Placeholder::make('birth')
                     ->label('')
                     ->content('')
-                    ->visible(fn (callable $get) => $get('type') !== 'private' || ($get('subtype') !== 'man' && $get('subtype') !== 'woman'))
+                    ->visible(fn (callable $get) => $get('type') !== ClientType::PRIVATE->value || ($get('subtype') !== 'man' && $get('subtype') !== 'woman'))
                     ->columnspan(1),
                 Forms\Components\Placeholder::make('ipa_code')
                     ->label('')
                     ->content('')
-                    ->visible(fn (callable $get) => $get('type') !== 'private')
+                    ->visible(fn (callable $get) => $get('type') !== ClientType::PRIVATE->value)
                     ->columnspan(2),
                 Forms\Components\Toggle::make('is_historical')
                     ->label('Cliente storico')
@@ -395,8 +396,9 @@ class ClientResource extends Resource
                 Forms\Components\TextInput::make('address')->label('Indirizzo')
                     ->required()
                     ->maxLength(255)
-                    ->columnspan(5),
+                    ->columnspan(fn (callable $get) => $get('type') === ClientType::PUBLIC->value ? 5 : 6),     // senza link IPA occupa anche la sua colonna [Ticket 306]
                 Forms\Components\View::make('links.ipa-link')
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PUBLIC->value)                  // l'IPA riguarda solo le pubbliche amministrazioni [Ticket 306]
                     ->columnSpan(1),
                 Forms\Components\Select::make('city_id')->label('Città')
                     ->relationship(name: 'city', titleAttribute: 'name')
@@ -446,16 +448,16 @@ class ClientResource extends Resource
                     ->label('Data di nascita')
                     ->extraInputAttributes(['class' => 'text-center'])
                     ->date()
-                    ->visible(fn (callable $get) => $get('type') === 'private' && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
                     ->columnSpan(3),
                 Forms\Components\TextInput::make('birth_place')->label('Luogo di nascita')
                     ->maxLength(255)
-                    ->visible(fn (callable $get) => $get('type') === 'private' && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
                     ->columnspan(3),
                 Forms\Components\Placeholder::make('person')
                     ->label('')
                     ->content('')
-                    ->visible(fn (callable $get) => $get('type') === 'private' && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value && ($get('subtype') === 'man' || $get('subtype') === 'woman'))
                     ->columnspan(6),
                 Forms\Components\TextInput::make('tax_code')->label('Codice Fiscale')
                     ->maxLength(255)
@@ -468,18 +470,18 @@ class ClientResource extends Resource
                 Forms\Components\TextInput::make('ipa_code')
                     ->label('Codice cliente (SDI)')
                     ->maxLength(255)
-                    ->visible(fn (callable $get) => $get('type') === 'private')
-                    ->required(fn (callable $get) => $get('type') === 'private')
+                    ->visible(fn (callable $get) => $get('type') === ClientType::PRIVATE->value)
+                    ->required(fn (callable $get) => $get('type') === ClientType::PRIVATE->value)
                     ->columnspan(2),
                 Forms\Components\Placeholder::make('birth')
                     ->label('')
                     ->content('')
-                    ->visible(fn (callable $get) => $get('type') !== 'private' || ($get('subtype') !== 'man' && $get('subtype') !== 'woman'))
+                    ->visible(fn (callable $get) => $get('type') !== ClientType::PRIVATE->value || ($get('subtype') !== 'man' && $get('subtype') !== 'woman'))
                     ->columnspan(1),
                 Forms\Components\Placeholder::make('ipa_code')
                     ->label('')
                     ->content('')
-                    ->visible(fn (callable $get) => $get('type') !== 'private')
+                    ->visible(fn (callable $get) => $get('type') !== ClientType::PRIVATE->value)
                     ->columnspan(2),
                 Forms\Components\Toggle::make('is_historical')
                     ->label('Cliente storico')

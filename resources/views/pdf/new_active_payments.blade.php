@@ -48,7 +48,7 @@
             $client = \App\Models\Client::find($clientId)?->denomination;
         }
     @endphp
-    <h2 style="text-align: center"><u>Elenco Pagamenti {{ $client }}</u></h2>
+    <h2 style="text-align: center"><u>Elenco Riscossioni {{ $client }}</u></h2>
     @php
         function euroFormat($value) {
             return number_format($value, 2, ',', '.') . ' €';
@@ -64,12 +64,14 @@
                 $fieldTranslations = [
                     'invoice_number' => 'Numero fattura',
                     'invoice_tax_type' => 'Entrata',
-                    'validated' => 'Pagamenti validati',
+                    'validated' => 'Riscossioni validate',
                     'contract_accrual_types' => 'Gestioni', // MODIFICA: Cambiato da 'contract_accrual_type_id' a 'contract_accrual_types'
                     'invoice_year' => 'Anno fattura',
                     'invoice_budget_year' => 'Anno bilancio',
                     'invoice_accrual_year' => 'Anno competenza',
                     'invoice_client_type' => 'Tipo cliente',
+                    'payment_date_range' => 'Data riscossione',                  // [Ticket 292]
+                    'invoice_date_range' => 'Data fattura',                 // [Ticket 292]
                 ];
                 $fieldValues = [
                     'invoice_client_type' => [
@@ -99,7 +101,21 @@
                 @php
                     $label = $fieldTranslations[$field] ?? ucfirst($field);
                     $displayValues = [];
-                    if (isset($data['number'])) {
+                    // intervalli di date (riscossione e data fattura) [Ticket 292]
+                    if (in_array($field, ['payment_date_range', 'invoice_date_range'])) {
+                        $prefix = str_replace('_date_range', '', $field);  // payment o invoice
+                        $from = $data[$prefix . '_from_date'] ?? null;
+                        $to = $data[$prefix . '_to_date'] ?? null;
+
+                        if ($from && $to) {
+                            $displayValues[] = 'dal ' . \Carbon\Carbon::parse($from)->format('d/m/Y')
+                                . ' al ' . \Carbon\Carbon::parse($to)->format('d/m/Y');
+                        } elseif ($from) {
+                            $displayValues[] = 'dal ' . \Carbon\Carbon::parse($from)->format('d/m/Y');
+                        } elseif ($to) {
+                            $displayValues[] = 'al ' . \Carbon\Carbon::parse($to)->format('d/m/Y');
+                        }
+                    } elseif (isset($data['number'])) {
                         $displayValues[] = sprintf('%03d', $data['number']);
                     } elseif ($field === 'contract_accrual_types') { // MODIFICA: Gestione specifica per contract_accrual_types
                         if (isset($data['values'])) {

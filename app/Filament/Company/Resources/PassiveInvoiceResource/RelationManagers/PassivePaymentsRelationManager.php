@@ -18,10 +18,22 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Filament\Resources\RelationManagers\RelationManager;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\On;
 
 class PassivePaymentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'passivePayments';
+
+    /**
+     * Ridisegna la scheda quando cambia la validazione della fattura dalla pagina:
+     * così il pulsante "Nuovo" compare o sparisce subito, senza ricaricare [Ticket 284]
+     */
+    #[On('refreshPassivePayments')]
+    public function refreshPassivePayments(): void
+    {
+        $this->ownerRecord->refresh();                                          // rilegge la fattura con la nuova validazione
+        $this->ownerRecord->unsetRelation('piValidation');
+    }
 
     protected static ?string $pluralModelLabel = 'Pagamenti';
 
@@ -127,7 +139,7 @@ class PassivePaymentsRelationManager extends RelationManager
                     ->columnSpan(5)
                     ->options(
                         collect(PaymentType::cases())
-                            ->sortBy(fn (PaymentType $type) => $type->getOrder())
+                            ->sortBy(fn (PaymentType $type) => $type->getLabel(), SORT_NATURAL | SORT_FLAG_CASE)     // ordine alfabetico, ex getOrder() [Ticket 307]
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->getCode() => $type->getLabel()
                             ])

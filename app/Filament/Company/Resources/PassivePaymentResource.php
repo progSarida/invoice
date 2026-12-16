@@ -32,9 +32,9 @@ class PassivePaymentResource extends Resource
 {
     protected static ?string $model = PassivePayment::class;
 
-    public static ?string $pluralModelLabel = 'Pagamenti passivi';
+    public static ?string $pluralModelLabel = 'Pagamenti';                                 // ex 'Pagamenti passivi' [Ticket 282]
 
-    public static ?string $modelLabel = 'Pagamento passivo';
+    public static ?string $modelLabel = 'Pagamento';                                       // ex 'Pagamento passivo' [Ticket 282]
 
     protected static ?string $navigationIcon = 'fluentui-payment-20-o';
 
@@ -56,9 +56,6 @@ class PassivePaymentResource extends Resource
                     ->getSearchResultsUsing(function (string $search, ?Model $record) {
                         $search = trim(preg_replace('/\s+/', ' ', $search));
                         $terms = explode(' ', $search);
-                        $filterGroup = function ($q) {
-                            $q->whereHas('docGroup', fn ($qGroup) => $qGroup->where('name', 'Autofatture'));
-                        };
 
                         if(str_contains(strtolower($search), "pagate")){
                             $terms = array_filter($terms, function($term) {
@@ -88,7 +85,7 @@ class PassivePaymentResource extends Resource
 
                         if(str_contains(strtolower($search), "tutte")){
                             $list = $query->where('doc_type', '!=', 'TD04')
-                                ->whereDoesntHave('docType', $filterGroup)
+                                ->payable()                                                             // escludo autofatture e fatture estere da autofatturare [Ticket 282]
                                 ->whereHas('piValidation', fn($sub) => $sub->where('pi_validation_status', 'ok'))
                                 ->with(['supplier'])
                                 ->limit(50)
@@ -98,7 +95,7 @@ class PassivePaymentResource extends Resource
                                 ->toArray();
                         } else {
                             $list = $query->where('doc_type', '!=', 'TD04')
-                                ->whereDoesntHave('docType', $filterGroup)
+                                ->payable()                                                             // escludo autofatture e fatture estere da autofatturare [Ticket 282]
                                 ->whereHas('piValidation', fn($sub) => $sub->where('pi_validation_status', 'ok'))
                                 ->where(function ($mainQuery) use ($terms) {
                                     foreach ($terms as $term) {
@@ -247,7 +244,7 @@ class PassivePaymentResource extends Resource
                     ->columnSpan(5)
                     ->options(
                         collect(PaymentType::cases())
-                            ->sortBy(fn (PaymentType $type) => $type->getOrder())
+                            ->sortBy(fn (PaymentType $type) => $type->getLabel(), SORT_NATURAL | SORT_FLAG_CASE)     // ordine alfabetico, ex getOrder() [Ticket 307]
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->getCode() => $type->getLabel()
                             ])
@@ -510,11 +507,51 @@ class PassivePaymentResource extends Resource
                             $innerQuery->whereNotIn('doc_type', $data['values']);
                         });
                     }),
+                Filter::make('invoice_date_range')                          // filtro per data della fattura [Ticket 293]
+                    ->columns(2)
+                    ->form([
+                        DatePicker::make('invoice_from_date')
+                            ->label('Data fattura da')
+                            ->extraInputAttributes(['class' => 'text-center'])
+                            ->live(debounce: 1000)                          // serve ad attivare afterStateUpdated
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                if ($state) {
+                                    $set('invoice_to_date', $state);
+                                }
+                            })
+                            ->columnSpan(1),
+                        DatePicker::make('invoice_to_date')
+                            ->label('Data fattura a')
+                            ->extraInputAttributes(['class' => 'text-center'])
+                            ->columnSpan(1),
+                    ])
+                    ->columnSpan(['default' => 'full', 'lg' => 6])
+                    ->query(function (Builder $query, array $data) {
+                        // la data è quella della fattura passiva collegata al pagamento
+                        if (! empty($data['invoice_from_date'])) {
+                            $query->whereHas('passiveInvoice', fn (Builder $inner) => $inner->whereDate('invoice_date', '>=', $data['invoice_from_date']));
+                        }
+                        if (! empty($data['invoice_to_date'])) {
+                            $query->whereHas('passiveInvoice', fn (Builder $inner) => $inner->whereDate('invoice_date', '<=', $data['invoice_to_date']));
+                        }
+                    })
+                    ->indicateUsing(function (array $data): ?string {
+                        if ($data['invoice_from_date'] && $data['invoice_to_date']) {
+                            return "Data fattura dal " . Carbon::parse($data['invoice_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['invoice_to_date'])->format('d/m/Y');
+                        }
+                        if ($data['invoice_from_date']) {
+                            return "Data fattura dal " . Carbon::parse($data['invoice_from_date'])->format('d/m/Y');
+                        }
+                        if ($data['invoice_to_date']) {
+                            return "Data fattura al " . Carbon::parse($data['invoice_to_date'])->format('d/m/Y');
+                        }
+                        return null;
+                    }),
                 Filter::make('payment_date_range')
                     ->columns(2)
                     ->form([
                         DatePicker::make('payment_from_date')
-                            ->label('Pagamento da')
+                            ->label('Data pagamento da')
                             ->extraInputAttributes(['class' => 'text-center'])
                             ->default(now()->year . '-01-01')
                             ->live(debounce: 1000) // <--- Fondamentale per attivare afterStateUpdated
@@ -525,7 +562,7 @@ class PassivePaymentResource extends Resource
                             })
                             ->columnSpan(1),
                         DatePicker::make('payment_to_date')
-                            ->label('Pagamento a')
+                            ->label('Data pagamento a')
                             ->extraInputAttributes(['class' => 'text-center'])
                             ->default(now()->year . '-12-31')
                             ->columnSpan(1),
@@ -541,13 +578,13 @@ class PassivePaymentResource extends Resource
                     })
                     ->indicateUsing(function (array $data): ?string {
                         if ($data['payment_from_date'] && $data['payment_to_date']) {
-                            return "Pagamento dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
+                            return "Data pagamento dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
                         }
                         if ($data['payment_from_date']) {
-                            return "Pagamento dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y');
+                            return "Data pagamento dal " . Carbon::parse($data['payment_from_date'])->format('d/m/Y');
                         }
                         if ($data['payment_to_date']) {
-                            return "Pagamento al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
+                            return "Data pagamento al " . Carbon::parse($data['payment_to_date'])->format('d/m/Y');
                         }
                         return null;
                     }),
@@ -555,11 +592,11 @@ class PassivePaymentResource extends Resource
                     ->columns(2)
                     ->form([
                         DatePicker::make('registration_from_date')
-                            ->label('Registrazione da')
+                            ->label('Data registrazione da')
                             ->extraInputAttributes(['class' => 'text-center'])
                             ->columnSpan(1),
                         DatePicker::make('registration_to_date')
-                            ->label('Registrazione a')
+                            ->label('Data registrazione a')
                             ->extraInputAttributes(['class' => 'text-center'])
                             ->columnSpan(1),
                     ])
@@ -574,13 +611,13 @@ class PassivePaymentResource extends Resource
                     })
                     ->indicateUsing(function (array $data): ?string {
                         if ($data['registration_from_date'] && $data['registration_to_date']) {
-                            return "Registrazione dal " . Carbon::parse($data['registration_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['registration_to_date'])->format('d/m/Y');
+                            return "Data registrazione dal " . Carbon::parse($data['registration_from_date'])->format('d/m/Y') . " al " . Carbon::parse($data['registration_to_date'])->format('d/m/Y');
                         }
                         if ($data['registration_from_date']) {
-                            return "Registrazione dal " . Carbon::parse($data['registration_from_date'])->format('d/m/Y');
+                            return "Data registrazione dal " . Carbon::parse($data['registration_from_date'])->format('d/m/Y');
                         }
                         if ($data['registration_to_date']) {
-                            return "Registrazione al " . Carbon::parse($data['registration_to_date'])->format('d/m/Y');
+                            return "Data registrazione al " . Carbon::parse($data['registration_to_date'])->format('d/m/Y');
                         }
                         return null;
                     }),
@@ -600,24 +637,11 @@ class PassivePaymentResource extends Resource
                                     ->when($data['value'] === 'no', fn ($q) => $q->whereHas('passiveInvoice', fn (Builder $inner) => $inner->withoutWithholdings()));
                     }),
 
-                SelectFilter::make('bank_account_id')
-                    ->label('Conto')
-                    ->relationship(
-                        name: 'bankAccount',
-                        titleAttribute: 'name',
-                        modifyQueryUsing: fn (Builder $query) =>
-                        $query->where('company_id',Filament::getTenant()->id)->orderBy('position', 'asc')
-                    )
-                    ->getOptionLabelFromRecordUsing(
-                        fn (Model $record) => "{$record->name} {$record->iban}"
-                    )
-                    ->columnSpan(['default' => 'full', 'lg' => 5]),
-
                 SelectFilter::make('payment_type')
                     ->label('Metodo di pagamento')
                     ->options(
                         collect(PaymentType::cases())
-                            ->sortBy(fn (PaymentType $type) => $type->getOrder())
+                            ->sortBy(fn (PaymentType $type) => $type->getLabel(), SORT_NATURAL | SORT_FLAG_CASE)     // ordine alfabetico, ex getOrder() [Ticket 307]
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->getCode() => $type->getLabel()                        // sui pagamenti passivi è salvato il codice
                             ])
@@ -629,7 +653,21 @@ class PassivePaymentResource extends Resource
                         }
                         return $query->where('passive_payments.payment_type', $data['value']);
                     })
-                    ->columnSpan(['default' => 'full', 'lg' => 5]),
+                    ->columnSpan(['default' => 'full', 'lg' => 4]),        // ex 5: completa la riga di Registrazione e Ritenuta [Ticket 293]
+
+                // spostato in fondo su tutta la riga dopo l'aggiunta del filtro data fattura [Ticket 293]
+                SelectFilter::make('bank_account_id')
+                    ->label('Conto')
+                    ->relationship(
+                        name: 'bankAccount',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn (Builder $query) =>
+                        $query->where('company_id',Filament::getTenant()->id)->orderBy('position', 'asc')
+                    )
+                    ->getOptionLabelFromRecordUsing(
+                        fn (Model $record) => "{$record->name} {$record->iban}"
+                    )
+                    ->columnSpan(['default' => 'full', 'lg' => 12]),       // ex 5 [Ticket 293]
             ])
             ->deferFilters()                                    // i filtri si applicano solo cliccando il pulsante
             ->filtersApplyAction(

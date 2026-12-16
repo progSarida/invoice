@@ -78,7 +78,7 @@ class PaymentDataSection
                 Forms\Components\Select::make('payment_type')->label('Tipo')
                     // ->options(PaymentType::class)
                     ->options(
-                        collect(PaymentType::cases())
+                        collect(PaymentType::sdiCases())                         // solo metodi con codice SdI [Ticket 307]
                             ->sortBy(fn (PaymentType $type) => $type->getOrder())
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->value => $type->getLabel()

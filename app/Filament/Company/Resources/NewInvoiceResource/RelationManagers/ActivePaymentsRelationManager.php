@@ -247,7 +247,7 @@ class ActivePaymentsRelationManager extends RelationManager
                 Select::make('payment_type')
                     ->label('Metodo di pagamento')
                     ->options(
-                        collect(PaymentType::cases())
+                        collect(PaymentType::sdiCases())                         // solo metodi con codice SdI [Ticket 307]
                             ->sortBy(fn (PaymentType $type) => $type->getOrder())
                             ->mapWithKeys(fn (PaymentType $type) => [
                                 $type->value => $type->getLabel()

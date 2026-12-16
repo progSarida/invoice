@@ -28,6 +28,7 @@ class PaymentFilters
                     }
                     $tolerance = PassiveInvoice::paymentTolerance();                                        // tolleranza sul residuo dell'azienda di sessione
                     $query->where('doc_type', '!=', 'TD04');                                                // escludo le note di credito
+                    $query->payable();                                                                      // escludo autofatture e fatture estere da autofatturare [Ticket 282]
                     return $query->when($data['value'] === 'si', fn ($q) => $q->paid($tolerance))
                                 ->when($data['value'] === 'par', fn ($q) => $q->partiallyPaid($tolerance))
                                 ->when($data['value'] === 'no', fn ($q) => $q->notPaid());
@@ -68,7 +69,7 @@ class PaymentFilters
                 ->label('Metodo di pagamento')
                 ->options(
                     collect(PaymentType::cases())
-                        ->sortBy(fn (PaymentType $type) => $type->getOrder())
+                        ->sortBy(fn (PaymentType $type) => $type->getLabel(), SORT_NATURAL | SORT_FLAG_CASE)     // ordine alfabetico, ex getOrder() [Ticket 307]
                         ->mapWithKeys(fn (PaymentType $type) => [
                             $type->getCode() => $type->getLabel()                        // sulle fatture passive è salvato il codice
                         ])

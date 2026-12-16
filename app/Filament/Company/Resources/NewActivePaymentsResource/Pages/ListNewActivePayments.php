@@ -24,7 +24,7 @@ class ListNewActivePayments extends ListRecords
             Actions\Action::make('stampa')
                 ->icon('heroicon-o-printer')
                 ->label('Stampa')
-                ->tooltip('Stampa elenco pagamenti')
+                ->tooltip('Stampa elenco riscossioni')
                 ->color(Color::rgb('rgb(255, 0, 0)'))
                 ->action(function ($livewire) {
                     // Recupera i record dalla query filtrata della tabella
@@ -37,7 +37,7 @@ class ListNewActivePayments extends ListRecords
                     $search = $livewire->tableSearch ?? null;
 
                     // Genera il nome del file PDF
-                    $fileName = 'Pagamenti_' . \Carbon\Carbon::today()->format('d-m-Y') . '.pdf';
+                    $fileName = 'Riscossioni_' . \Carbon\Carbon::today()->format('d-m-Y') . '.pdf';
 
                     // Nota: Assicurati che la query della tabella in PaymentResource sia aggiornata per gestire
                     // 'contract_accrual_types' con whereJsonContains per filtrare i contratti in base agli ID in accrual_types.
@@ -77,7 +77,7 @@ class ListNewActivePayments extends ListRecords
                 ExportAction::make('esporta')
                     ->icon('heroicon-s-table-cells')
                     ->label('Esporta')
-                    ->tooltip('Esporta elenco pagamenti attivi')
+                    ->tooltip('Esporta elenco riscossioni')
                     ->color(Color::rgb('rgb(0,153,0)'))
                     ->exporter(ActivePaymentsExporter::class)
         ];
