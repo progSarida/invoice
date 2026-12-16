@@ -119,6 +119,7 @@ class ListNewInvoices extends ListRecords
 
                     return ($refusedHide || $discardedHide || $lateHide || $silentHide);
                 }),
+            // \App\Filament\Company\Resources\NewInvoiceResource\Actions\CorrezioneEsigibilitaIvaAction::make(),     // TEMPORANEA: da eliminare a correzione eseguita - ABILITARE dopo l'ok della commercialista
             Actions\Action::make('stampa')
                 ->icon('heroicon-o-printer')
                 ->label('Stampa')
