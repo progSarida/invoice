@@ -36,6 +36,7 @@ use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\Attachments
 use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\BillingTimingSection;
 use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\DescriptionsSection;
 use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\DocumentSection;
+use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\NewInvoiceItemsSection;
 use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\OptionsSection;
 use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\PaymentDataSection;
 use App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections\PaymentStatusSection;
@@ -105,9 +106,11 @@ class NewInvoiceResource extends Resource
                 )                                                           // 
                 ->visible(fn (?Invoice $record) => $record !== null)        // 
                 ->key('rm-invoice-items')                                   // 
-                ->columnSpanFull(),                                         // 
+                ->columnSpanFull(),                                         //
 
-                DescriptionsSection::make(),                                // Descrizioni
+                NewInvoiceItemsSection::make(),                             // Voci documento in fase di creazione
+
+                DescriptionsSection::make(),                               // Descrizioni
                 TotalsSection::make(),                                      // Totali
                 PaymentDataSection::make(),                                 // Dati pagamento
                 SdiStatusSection::make(),                                   // Stato SDI

@@ -18,6 +18,7 @@ class CreateNewInvoice extends CreateRecord
 {
     protected static string $resource = NewInvoiceResource::class;
     protected static bool $canCreateAnother = false;                                            // Elimina il pulsante 'Salva & nuovo'
+    protected ?bool $hasDatabaseTransactions = true;                                            // Fattura e voci salvate insieme: se una voce fallisce non resta una fattura a metà
 
     public function getTitle(): string
     {
@@ -157,10 +158,26 @@ class CreateNewInvoice extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
+        $newItems = $data['new_invoice_items'] ?? [];               // voci inserite in creazione (non sono colonne della fattura)
+        unset($data['new_invoice_items']);
+
         $data['company_id'] = filament()->getTenant()?->id;
         $record = Invoice::create($data);                           // l'hook 'created' copia già le voci della fattura stornata
 
-        if ($record->year_limit == 'si') {                          // nota soggetta a limite temporale: voci senza IVA
+        if (!empty($newItems) && is_null($record->parent_id)) {      // le note di credito usano le voci copiate dalla fattura stornata
+            $item = null;
+            foreach ($newItems as $itemData) {                       // stessa sequenza della CreateAction del RelationManager delle voci
+                $itemData['invoice_id'] = $record->id;
+                $item = InvoiceItem::create($itemData);
+                $item->calculateTotal();
+                $item->save();
+            }
+            $item->checkStampDuty();                                 // bollo, riepiloghi, casse e ritenute calcolati una sola volta su tutte le voci
+            $item->autoInsert();
+            $record->refresh()->updateTotal();
+        }
+
+        if ($record->year_limit == 'si') {                         // nota soggetta a limite temporale: voci senza IVA
             $items = $record->invoiceItems()->where('auto', false)->get()
                 ->where('vat_code_type', '!=', VatCodeType::VC06A); // solo le voci manuali, escluso il bollo che viene rigenerato
 

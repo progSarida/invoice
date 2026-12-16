@@ -11,6 +11,7 @@ use App\Filament\Company\Resources\PassiveInvoiceResource\RelationManagers\Varia
 use App\Filament\Company\Resources\PassiveInvoiceResource\Forms\Sections\AttachmentsSection;
 use App\Filament\Company\Resources\PassiveInvoiceResource\Forms\Sections\DescriptionSection;
 use App\Filament\Company\Resources\PassiveInvoiceResource\Forms\Sections\DocumentSection;
+use App\Filament\Company\Resources\PassiveInvoiceResource\Forms\Sections\NewPassiveItemsSection;
 use App\Filament\Company\Resources\PassiveInvoiceResource\Forms\Sections\PaymentDataSection;
 use App\Filament\Company\Resources\PassiveInvoiceResource\Forms\Sections\ReferencesSection;
 use App\Filament\Company\Resources\PassiveInvoiceResource\Forms\Sections\SdiStatusSection;
@@ -122,9 +123,11 @@ class PassiveInvoiceResource extends Resource
                 )                                                                                           // 
                 ->visible(fn (?PassiveInvoice $record) => $record !== null)                                 // 
                 ->key('rm-invoice-items')                                                                   // 
-                ->columnSpanFull(),                                                                         // 
+                ->columnSpanFull(),                                                                         //
 
-                DescriptionSection::make(),                                                                 // Descrizione
+                NewPassiveItemsSection::make(),                                                             // Voci in fattura in fase di creazione
+
+                DescriptionSection::make(),                                                                // Descrizione
                 TotalsSection::make(),                                                                      // Totali
                 PaymentDataSection::make(),                                                                 // Dati pagamento
                 SdiStatusSection::make(),                                                                   // Stato SDI
