@@ -113,6 +113,7 @@ class PassiveInvoiceResource extends Resource
 
                 ReferencesSection::make(),                                                                  // Riferimenti (fornitore, fattura stornata)
                 DocumentSection::make(),                                                                    // Dati documento
+                PaymentDataSection::make(),                                                                 // Dati pagamento
 
                 Livewire::make(                                                                             // 
                     PassiveItemsRelationManager::class,                                                     // 
@@ -129,7 +130,6 @@ class PassiveInvoiceResource extends Resource
 
                 DescriptionSection::make(),                                                                // Descrizione
                 TotalsSection::make(),                                                                      // Totali
-                PaymentDataSection::make(),                                                                 // Dati pagamento
                 SdiStatusSection::make(),                                                                   // Stato SDI
                 AttachmentsSection::make(),                                                                 // Allegati
 

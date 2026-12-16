@@ -96,8 +96,9 @@ class NewInvoiceResource extends Resource
                 RecipientSection::make($latestDetailSubquery),              // Destinatario/Cliente
                 BillingTimingSection::make(),                               // Tempistica
                 DocumentSection::make(),                                    // Dati documento
+                PaymentDataSection::make(),                                 // Dati pagamento
 
-                Livewire::make(                                             // 
+                Livewire::make(                                           // 
                     InvoiceItemsRelationManager::class,                     // 
                     fn (?Invoice $record, $livewire) => [                   // 
                         'ownerRecord' => $record,                           // 
@@ -112,7 +113,6 @@ class NewInvoiceResource extends Resource
 
                 DescriptionsSection::make(),                               // Descrizioni
                 TotalsSection::make(),                                      // Totali
-                PaymentDataSection::make(),                                 // Dati pagamento
                 SdiStatusSection::make(),                                   // Stato SDI
                 PaymentStatusSection::make(),                               // Stato pagamenti
                 AttachmentsSection::make(),                                 // Allegati
