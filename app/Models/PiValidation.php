@@ -7,6 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 
 class PiValidation extends Model
 {
+    /**
+     * Voce assegnata automaticamente alla fattura quando le si collega un pagamento anticipato
+     * (cercata per nome: le voci di validazione non vengono modificate)
+     */
+    public const ADVANCE_PAYMENT = 'Pagamento anticipato';
+
     protected $fillable = [
         'name',
         'description',

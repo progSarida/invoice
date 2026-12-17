@@ -97,6 +97,12 @@
 </head>
 <body>
     @php
+        // la stampa delle fatture selezionate (azione massiva) non passa filtri e ricerca
+        $filters = $filters ?? [];
+        $search = $search ?? null;
+        // nella stampa in background a blocchi titolo e filtri compaiono solo nel primo blocco e il numero di pagina viene aggiunto all'unione dei blocchi
+        $showHeader = $showHeader ?? true;
+        $showPageNumber = $showPageNumber ?? true;
         $client = '';
         $clientId = $filters['client_id']['value'] ?? null;
 
@@ -104,14 +110,21 @@
             $client = \App\Models\Client::find($clientId)?->denomination;
         }
     @endphp
+    @if($showPageNumber)
     <div class="page-number"></div>
+    @endif
+    @if($showHeader)
     <h2 style="text-align: center"><u>Elenco Fatture {{ $client }}</u></h2>
+    @endif
     @php
-        function euroFormat($value) {
-            return number_format($value, 2, ',', '.') . ' €';
+        // dichiarata una sola volta: il template può essere generato più volte nello stesso processo
+        if (! function_exists('euroFormat')) {
+            function euroFormat($value) {
+                return number_format($value, 2, ',', '.') . ' €';
+            }
         }
     @endphp
-    @if(!empty($filters))
+    @if($showHeader && !empty($filters))
         <p><strong>Filtri applicati:</strong></p>
         <ul>
             @if($search)
@@ -252,6 +265,8 @@
             @endforeach
         </ul>
     @endif
+    {{-- le fatture sono divise in più tabelle da 100 righe: con un'unica tabella DomPDF esaurisce la memoria quando le fatture sono molte --}}
+    @foreach($invoices->chunk(100) as $chunk)
     <table>
         <thead>
             <tr>
@@ -292,7 +307,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($invoices as $invoice)
+            @foreach($chunk as $invoice)
                 @php
                     $payments = $invoice->activePayments?->sum('amount') ?? 0;
 
@@ -350,5 +365,6 @@
             @endphp
         </tbody>
     </table>
+    @endforeach
 </body>
 </html>

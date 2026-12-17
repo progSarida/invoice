@@ -2,10 +2,15 @@
 
 namespace App\Filament\Company\Resources\PassiveInvoiceResource\Pages;
 
+use App\Enums\PaymentType;
+use App\Enums\PiValidationStatus;
 use App\Filament\Company\Resources\PassiveInvoiceResource;
 use App\Models\DocType;
 use App\Models\PassiveInvoice;
+use App\Models\PassivePayment;
 use App\Models\PiValidation;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use Filament\Actions;
 use Filament\Forms\Components\Select;
@@ -98,6 +103,29 @@ class EditPassiveInvoice extends EditRecord
                 ->action(function () use ($nextIDoc) {
                     $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
                 }),
+            // Pagamenti registrati prima dell'arrivo della fattura (anticipati): elenco cliccabile per collegarli alla fattura.
+            // Visibile solo a chi può creare o modificare i pagamenti e solo se il fornitore ha pagamenti anticipati.
+            Actions\Action::make('advance_payments')
+                ->label('Collega pagamento anticipato')
+                ->icon('heroicon-o-link')
+                ->color('warning')
+                ->visible(fn (PassiveInvoice $record) => $this->canLinkAdvancePayments() && $this->getAdvancePayments($record)->isNotEmpty())
+                ->modalHeading(fn (PassiveInvoice $record) => 'Pagamenti anticipati di ' . $record->supplier?->denomination)
+                ->modalDescription('Clicca il pagamento da collegare alla fattura. Verde: importo uguale al residuo; giallo: inferiore; rosso: superiore.')
+                ->modalContent(fn (PassiveInvoice $record) => view('filament.passive-invoices.advance-payments', [
+                    'residual' => $record->residual,
+                    'blockedReason' => $this->getAdvanceLinkBlockReason($record),
+                    'payments' => $this->getAdvancePayments($record)->map(fn (PassivePayment $payment) => [
+                        'id' => $payment->id,
+                        'date' => $payment->payment_date?->format('d/m/Y') ?? 'data N.D.',
+                        'amount' => (float) $payment->amount,
+                        'type' => $payment->payment_type ? PaymentType::tryFrom(strtolower($payment->payment_type))?->getLabel() : null,  // sul passivo è salvato il codice (MP05)
+                        'note' => $payment->note,
+                        'comparison' => $this->compareWithResidual($payment, $record),
+                    ]),
+                ]))
+                ->modalSubmitAction(false)                                                      // il collegamento avviene cliccando il pagamento
+                ->modalCancelActionLabel('Chiudi'),
             Actions\ActionGroup::make([
                 Actions\Action::make('validate')
                     ->label('Valida fattura')
@@ -242,6 +270,154 @@ class EditPassiveInvoice extends EditRecord
             ->color('info')
             ->button(),
         ];
+    }
+
+    /**
+     * L'utente può collegare i pagamenti anticipati se può creare o modificare i pagamenti
+     */
+    protected function canLinkAdvancePayments(): bool
+    {
+        return Auth::user()?->can('create', PassivePayment::class) || Auth::user()?->can('update', PassivePayment::class);
+    }
+
+    /**
+     * Pagamenti anticipati (senza fattura) del fornitore della fattura, nell'azienda di sessione
+     */
+    protected function getAdvancePayments(PassiveInvoice $record): Collection
+    {
+        if (!$record->supplier_id) {
+            return collect();
+        }
+
+        return PassivePayment::advance()
+            ->where('company_id', $record->company_id)
+            ->where('supplier_id', $record->supplier_id)
+            ->orderBy('payment_date')
+            ->get();
+    }
+
+    /**
+     * Confronto tra l'importo del pagamento e il residuo della fattura, con la tolleranza sui pagamenti passivi
+     * dell'azienda: 'equal' (verde), 'lower' (giallo) o 'higher' (rosso)
+     */
+    protected function compareWithResidual(PassivePayment $payment, PassiveInvoice $record): string
+    {
+        $difference = (float) $payment->amount - $record->residual;
+
+        if (abs($difference) <= PassiveInvoice::paymentTolerance()) {
+            return 'equal';
+        }
+
+        return $difference < 0 ? 'lower' : 'higher';
+    }
+
+    /**
+     * Motivo per cui alla fattura non si può collegare un pagamento anticipato (null se si può):
+     * - documento non pagabile (note di credito, autofatture, fatture estere da autofatturare);
+     * - fattura già validata con uno stato diverso da 'Procedi'.
+     * Le fatture non ancora validate vengono validate al collegamento.
+     */
+    protected function getAdvanceLinkBlockReason(PassiveInvoice $record): ?string
+    {
+        $payable = PassiveInvoice::whereKey($record->id)
+            ->where('doc_type', '!=', 'TD04')
+            ->payable()
+            ->exists();
+        if (!$payable) {
+            return 'Il documento non è pagabile: non è possibile collegargli un pagamento.';
+        }
+
+        $validation = $record->piValidation;
+        if ($validation && $validation->pi_validation_status !== PiValidationStatus::OK) {
+            return "La fattura ha la validazione \"{$validation->name}\": non è possibile collegarle un pagamento.";
+        }
+
+        return null;
+    }
+
+    /**
+     * Collega un pagamento anticipato alla fattura (aperta cliccando il pagamento nella modale 'advance_payments').
+     * Se l'importo è diverso dal residuo chiede conferma. La fattura non ancora validata viene validata
+     * con la voce 'Pagamento anticipato'.
+     */
+    public function linkAdvancePaymentAction(): Actions\Action
+    {
+        return Actions\Action::make('linkAdvancePayment')
+            ->requiresConfirmation()
+            ->modal(fn (array $arguments) => ($payment = PassivePayment::find($arguments['payment'] ?? null))
+                && $this->compareWithResidual($payment, $this->record) !== 'equal')                  // conferma solo se l'importo è diverso dal residuo
+            ->modalHeading('Conferma collegamento')
+            ->modalDescription(function (array $arguments) {
+                $payment = PassivePayment::find($arguments['payment'] ?? null);
+                if (!$payment) {
+                    return null;
+                }
+                $comparison = $this->compareWithResidual($payment, $this->record) === 'lower' ? 'inferiore' : 'superiore';
+                return 'L\'importo del pagamento (€ ' . number_format((float) $payment->amount, 2, ',', '.') . ') è ' . $comparison
+                    . ' al residuo della fattura (€ ' . number_format($this->record->residual, 2, ',', '.') . '). Collegare comunque il pagamento alla fattura?';
+            })
+            ->modalSubmitActionLabel('Collega')
+            ->action(function (array $arguments) {
+                /** @var PassiveInvoice $record */
+                $record = $this->record;
+
+                if (!$this->canLinkAdvancePayments()) {
+                    return;
+                }
+
+                $payment = PassivePayment::advance()
+                    ->where('company_id', $record->company_id)
+                    ->where('supplier_id', $record->supplier_id)
+                    ->find($arguments['payment'] ?? null);
+                if (!$payment) {                                                                // già collegato nel frattempo o di un altro fornitore
+                    Notification::make()
+                        ->title('Pagamento non più disponibile')
+                        ->body('Il pagamento non è più tra quelli anticipati del fornitore.')
+                        ->danger()
+                        ->send();
+                    return;
+                }
+
+                if ($reason = $this->getAdvanceLinkBlockReason($record)) {
+                    Notification::make()->title('Collegamento non consentito')->body($reason)->danger()->send();
+                    return;
+                }
+
+                $validation = null;
+                if (!$record->pi_validation_id) {                                               // fattura da validare: uso la voce 'Pagamento anticipato'
+                    $validation = PiValidation::where('company_id', $record->company_id)
+                        ->where('name', PiValidation::ADVANCE_PAYMENT)
+                        ->where('pi_validation_status', PiValidationStatus::OK)
+                        ->first();
+                    if (!$validation) {
+                        Notification::make()
+                            ->title('Collegamento non eseguito')
+                            ->body('Manca la voce di validazione "' . PiValidation::ADVANCE_PAYMENT . '" in stato Procedi (Tabelle > Validazioni fatture passive).')
+                            ->danger()
+                            ->persistent()
+                            ->send();
+                        return;
+                    }
+                }
+
+                DB::transaction(function () use ($record, $payment, $validation) {
+                    if ($validation) {
+                        $record->update(['pi_validation_id' => $validation->id]);              // prima la validazione: il pagamento richiede una fattura validata [Ticket 284]
+                    }
+                    $payment->passive_invoice_id = $record->id;                                 // il modello aggiorna totale pagato e data ultimo pagamento della fattura
+                    $payment->save();
+                });
+
+                Notification::make()
+                    ->title('Pagamento collegato')
+                    ->body('Pagamento del ' . $payment->payment_date?->format('d/m/Y') . ' di € ' . number_format((float) $payment->amount, 2, ',', '.')
+                        . ' collegato alla fattura' . ($validation ? ', validata come "' . $validation->name . '"' : '') . '.')
+                    ->success()
+                    ->send();
+
+                // ricarico la pagina: validazione, totali e scheda Pagamenti aggiornati
+                $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $record]));
+            });
     }
 
     public function hasCombinedRelationManagerTabsWithContent(): bool

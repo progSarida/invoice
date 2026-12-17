@@ -199,6 +199,25 @@ class PassiveInvoice extends Model
 
         static::saved(function ($invoice) {
             //
+            // nota di variazione creata, collegata a un'altra fattura, cambiata di tipo o di totale: ricalcolo il
+            // totale note della fattura collegata e di quella collegata prima, da qualunque punto arrivi la modifica [Ticket 314]
+            if (!$invoice->wasRecentlyCreated && !$invoice->wasChanged(['parent_id', 'doc_type', 'total'])) {
+                return;
+            }
+            $parentIds = array_unique(array_filter([
+                $invoice->parent_id,
+                $invoice->getPrevious()['parent_id'] ?? null,                               // fattura collegata prima della modifica
+            ]));
+            foreach ($parentIds as $parentId) {
+                static::find($parentId)?->recalculateNotesTotal();
+            }
+        });
+
+        static::deleted(function ($invoice) {
+            // eliminata una nota di variazione: la fattura collegata non la conta più [Ticket 314]
+            if ($invoice->parent_id) {
+                static::find($invoice->parent_id)?->recalculateNotesTotal();
+            }
         });
 
         static::deleting(function ($invoice) {

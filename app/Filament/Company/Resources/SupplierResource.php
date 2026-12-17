@@ -8,6 +8,8 @@ use App\Models\Province;
 use App\Models\State;
 use App\Models\Supplier;
 use App\Services\CurrencyService;
+use Closure;
+use Filament\Facades\Filament;
 use Filament\Forms;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
@@ -51,9 +53,11 @@ class SupplierResource extends Resource
                     ->columnSpan(3),
                 TextInput::make('tax_code')
                     ->label('Codice fiscale')
+                    ->rule(self::uniqueFiscalCodeRule('tax_code'))
                     ->columnSpan(1),
                 TextInput::make('vat_code')
                     ->label('Partita IVA')
+                    ->rule(self::uniqueFiscalCodeRule('vat_code'))
                     ->columnSpan(1),
                 TextInput::make('address')
                     ->label('Indirizzo')
@@ -178,18 +182,7 @@ class SupplierResource extends Resource
                     ->columnSpan(3),
                 Placeholder::make('')
                     ->columnSpan(1),
-                Toggle::make('notify_expense')
-                    ->label('Fornitore di servizi di postalizzazione/notifica')
-                    ->columnSpan(2),
-                Toggle::make('auto_payment')
-                    ->label('Pagamento automatico con carta di credito')
-                    ->live()
-                    ->columnSpan(2),
-                TextInput::make('card_expiration_date')
-                    ->placeholder('mm/AA')
-                    ->label('Data scadenza carta')
-                    ->columnSpan(1)
-                    ->visible(fn (Get $get) => $get('auto_payment') === true),
+                ...self::paymentFields(),
             ]);
     }
 
@@ -321,6 +314,51 @@ class SupplierResource extends Resource
         ];
     }
 
+    // Regola di validazione: partita IVA / codice fiscale non già presente su un altro fornitore dell'azienda
+    public static function uniqueFiscalCodeRule(string $column): Closure
+    {
+        return fn ($record) => function (string $attribute, $value, Closure $fail) use ($column, $record) {
+            $code = trim((string) $value);
+            if ($code === '') {
+                return;
+            }
+            // stessa normalizzazione del salvataggio del modello: tolgo il prefisso paese dai codici di 13 caratteri
+            if (strlen($code) === 13) {
+                $code = substr($code, 2);
+            }
+            $existing = Supplier::where('company_id', Filament::getTenant()->id)
+                ->where(fn ($q) => $q->where($column, $code)->orWhere($column, 'like', '__' . $code))
+                ->when($record instanceof Supplier && $record->exists, fn ($q) => $q->where('id', '<>', $record->id))
+                ->get()
+                ->first(fn ($s) => strlen((string) $s->{$column}) === 13 ? substr($s->{$column}, 2) === $code : $s->{$column} === $code);
+            if ($existing) {
+                $label = $column === 'vat_code' ? 'Partita IVA' : 'Codice fiscale';
+                $fail("{$label} già presente per il fornitore {$existing->denomination}");
+            }
+        };
+    }
+
+    // Campi del pagamento automatico/postalizzazione (usati sia nel form fornitore che nella finestra "Nuovo" della fattura passiva)
+    public static function paymentFields(): array
+    {
+        return [
+            Toggle::make('notify_expense')
+                ->label('Fornitore di servizi di postalizzazione/notifica')
+                ->columnSpan(2),
+            Toggle::make('auto_payment')
+                ->label('Pagamento automatico con carta di credito')
+                ->live()
+                ->columnSpan(2),
+            TextInput::make('card_expiration_date')
+                ->placeholder('MM/AA')
+                ->label('Data scadenza carta')
+                ->regex('/^(?!00)(?!1[3-9])[01]\d\/\d{2}$/')
+                ->validationMessages(['regex' => 'La data scadenza carta deve essere nel formato MM/AA (es. 01/31)'])
+                ->columnSpan(1)
+                ->visible(fn (Get $get) => $get('auto_payment') === true),
+        ];
+    }
+
     public static function modalForm(Form $form): Form
     {
         return $form
@@ -332,9 +370,11 @@ class SupplierResource extends Resource
                     ->columnSpan(3),
                 TextInput::make('tax_code')
                     ->label('Codice fiscale')
+                    ->rule(self::uniqueFiscalCodeRule('tax_code'))
                     ->columnSpan(1),
                 TextInput::make('vat_code')
                     ->label('Partita IVA')
+                    ->rule(self::uniqueFiscalCodeRule('vat_code'))
                     ->columnSpan(1),
                 TextInput::make('address')
                     ->label('Indirizzo')
@@ -459,6 +499,7 @@ class SupplierResource extends Resource
                     ->columnSpan(3),
                 Placeholder::make('')
                     ->columnSpan(1),
+                ...self::paymentFields(),
             ]);
 
     }

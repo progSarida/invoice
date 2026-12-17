@@ -21,10 +21,14 @@ class PassivePaymentExporter extends Exporter
                 ->label('Azienda'),
             ExportColumn::make('supplier')
                 ->label('Fornitore')
-                ->formatStateUsing(fn ($record) => $record->passiveInvoice->supplier->denomination ?? 'N/D'),
+                // ->formatStateUsing(fn ($record) => $record->passiveInvoice->supplier->denomination ?? 'N/D'),
+                ->formatStateUsing(fn ($record) => $record->supplier?->denomination ?? 'N/D'),          // fornitore del pagamento (presente anche nei pagamenti anticipati)
             ExportColumn::make('passive_invoice_id')
                 ->label('Fattura passiva')
-                ->formatStateUsing(fn ($record) => $record->passiveInvoice ? $record->passiveInvoice->number . '/' . $record->passiveInvoice->invoice_date->format('d-m-Y') : 'N/D'),
+                // ->formatStateUsing(fn ($record) => $record->passiveInvoice ? $record->passiveInvoice->number . '/' . $record->passiveInvoice->invoice_date->format('d-m-Y') : 'N/D'),
+                ->formatStateUsing(fn ($record) => $record->passiveInvoice
+                    ? $record->passiveInvoice->number . '/' . $record->passiveInvoice->invoice_date?->format('d-m-Y')
+                    : 'Pagamento anticipato'),                                                          // senza fattura: pagamento anticipato
             ExportColumn::make('amount'),
             ExportColumn::make('payment_date')
                 ->label('Data pagamento')

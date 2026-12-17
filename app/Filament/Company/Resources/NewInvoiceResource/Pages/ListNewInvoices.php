@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources\NewInvoiceResource\Pages;
 
+use App\Services\InvoiceListPdfService;
 use App\Enums\ContractType;
 use App\Jobs\CheckInvoicingContractsJob;
 use Carbon\Carbon;
@@ -132,31 +133,8 @@ class ListNewInvoices extends ListRecords
                     $filters = $livewire->tableFilters ?? []; // recupero i filtri
                     $search = $livewire->tableSearch ?? null; // recupero la ricerca
 
-                    $fileName = 'Fatture_' . Carbon::today()->format('d-m-Y') . '.pdf';
-
-                    Notification::make()
-                        ->title('Stampa avviata')
-                        ->success()
-                        ->send();
-
-                    return response()
-                        ->streamDownload(function () use ($records, $search, $filters) {
-                            $pdf = Pdf::loadHTML(
-                                Blade::render('pdf.new_invoices', [
-                                    'invoices' => $records,
-                                    'search' => $search,
-                                    'filters' => $filters,
-                                ])
-                            )
-                            ->setPaper('A4', 'landscape')
-                            ->setOptions([
-                                'isHtml5ParserEnabled' => true, // Abilita parser HTML5 per CSS avanzato
-                                'isPhpEnabled' => true, // Abilita PHP nel template
-                                'isFontSubsettingEnabled' => true, // Ottimizza i font
-                            ]);
-
-                            echo $pdf->stream();
-                        }, $fileName);
+                    // generazione spostata in InvoiceListPdfService (oltre le 500 fatture la stampa viene generata in background)
+                    return InvoiceListPdfService::download('active', $records, $filters, $search);
                 })
                 ->keyBindings(['alt+s']),
 

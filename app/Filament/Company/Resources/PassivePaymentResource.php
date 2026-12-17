@@ -48,12 +48,69 @@ class PassivePaymentResource extends Resource
             ->columns(12)
             // ->disabled(function ($record): bool { return $record !== null && !Auth::user()->isManager(); })
             ->schema([
+                // Scelta tra pagamento di una fattura (si indica la fattura, il fornitore è il suo) e pagamento anticipato (si indica solo il fornitore).
+                // Non è un campo del database: in modifica è spuntata se il pagamento non ha fattura.
+                Forms\Components\Checkbox::make('without_invoice')
+                    ->label('Pagamento in assenza di fattura')
+                    ->inline(false)                                                         // allineata alla select accanto, che ha l'etichetta sopra
+                    ->live()
+                    ->dehydrated(false)
+                    ->afterStateHydrated(fn (Forms\Components\Checkbox $component, ?Model $record) => $component->state($record !== null && blank($record->passive_invoice_id)))
+                    ->afterStateUpdated(function (bool $state, Set $set) {
+                        // passando da un tipo all'altro tolgo la scelta fatta con l'altra select
+                        if ($state) {
+                            $set('passive_invoice_id', null);
+                        }
+                        $set('supplier_id', null);
+                        $set('amount', null);                                               // l'importo proposto era il residuo della fattura
+                    })
+                    ->disabled(fn ($get) => $get('validated'))
+                    ->columnSpan(3),
+                // Fornitore del pagamento: preso dalla fattura se indicata, altrimenti obbligatorio (pagamento anticipato, registrato prima dell'arrivo della fattura)
+                Forms\Components\Select::make('supplier_id')
+                    ->label('Fornitore')
+                    ->relationship(
+                        name: 'supplier',
+                        titleAttribute: 'denomination',
+                        modifyQueryUsing: fn (Builder $query) => $query->where('company_id', Filament::getTenant()->id)->orderBy('denomination')
+                    )
+                    ->searchable()
+                    ->placeholder('Seleziona il fornitore')
+                    // ->hintIcon('heroicon-o-information-circle', tooltip: "Restringe la ricerca delle fatture al fornitore. Senza fattura il pagamento viene registrato come anticipato e potrà essere collegato alla fattura quando arriva.")
+                    ->hintIcon('heroicon-o-information-circle', tooltip: "Il pagamento viene registrato come anticipato e potrà essere collegato alla fattura quando arriva.")
+                    // ->required(fn ($get) => blank($get('passive_invoice_id')))
+                    ->required(fn ($get) => (bool) $get('without_invoice'))                 // solo per il pagamento in assenza di fattura (convalidata anche da nascosta, perché salvata)
+                    ->live()
+                    // ->afterStateUpdated(function ($state, $get, Set $set) {
+                    //     // se la fattura scelta è di un altro fornitore la tolgo
+                    //     $invoiceId = $get('passive_invoice_id');
+                    //     if ($invoiceId && PassiveInvoice::whereKey($invoiceId)->value('supplier_id') != $state) {
+                    //         $set('passive_invoice_id', null);
+                    //     }
+                    // })
+                    // ->disabled(fn ($get) => filled($get('passive_invoice_id')) || $get('validated'))  // con la fattura il fornitore è quello della fattura
+                    ->disabled(fn ($get) => $get('validated'))
+                    ->visible(fn ($get) => (bool) $get('without_invoice'))                  // con la fattura il fornitore è quello della fattura, assegnato in automatico
+                    ->dehydrated()
+                    ->dehydratedWhenHidden()                                                // salvato anche quando nascosto (valorizzato dalla fattura)
+                    // ->columnSpan(6),
+                    ->columnSpan(9),
                 Forms\Components\Select::make('passive_invoice_id')
                     ->label('Fattura validata da pagare')
                     ->relationship(name: 'passiveInvoice', titleAttribute: 'id')
                     ->searchable()
-                    ->hintIcon('heroicon-o-information-circle', tooltip: "Ricerca su fornitore, numero, importo o data fattura; aggiungere alla ricerca 'pagate' per ricercare tra le fatture pagate. Digitare 'tutte' per mostrare tutte le fatture non pagate.")
-                    ->getSearchResultsUsing(function (string $search, ?Model $record) {
+                    // ->placeholder('Nessuna fattura (pagamento anticipato)')
+                    ->placeholder('Seleziona la fattura')
+                    // ->hintIcon('heroicon-o-information-circle', tooltip: "Ricerca su fornitore, numero, importo o data fattura; aggiungere alla ricerca 'pagate' per ricercare tra le fatture pagate. Digitare 'tutte' per mostrare tutte le fatture non pagate. Lasciare vuoto per registrare un pagamento anticipato.")
+                    // ->hintIcon('heroicon-o-information-circle', tooltip: "Ricerca su fornitore, numero, importo o data fattura (solo fatture validate). Aggiungere 'pagate' per cercare tra le fatture pagate. Digitare 'tutte' per mostrare le fatture non pagate (massimo 50). Se il fornitore è indicato prima della fattura, la ricerca è limitata alle sue fatture. Lasciare vuoto per registrare un pagamento anticipato.")
+                    ->hintIcon('heroicon-o-information-circle', tooltip: "Ricerca su fornitore, numero, importo o data fattura (solo fatture validate). Aggiungere 'pagate' per cercare tra le fatture pagate. Digitare 'tutte' per mostrare le fatture non pagate (massimo 50). Per un pagamento senza fattura spuntare 'Pagamento in assenza di fattura'.")
+                    ->getSearchResultsUsing(function (string $search, ?Model $record, $get) {
+                        // $supplierId = $get('supplier_id');                                              // fornitore scelto: restringe la ricerca alle sue fatture
+                        // fornitore scelto prima della fattura: restringe la ricerca alle sue fatture; se la fattura è già indicata
+                        // il fornitore è quello della fattura (e non modificabile), quindi per cambiarla si cerca tra tutti i fornitori
+                        // $supplierId = blank($get('passive_invoice_id')) ? $get('supplier_id') : null;
+                        $supplierId = null;                                                             // la select del fornitore è solo per i pagamenti in assenza di fattura: la ricerca è su tutti i fornitori
+                        $companyId = Filament::getTenant()?->id;                                        // solo le fatture dell'azienda di sessione
                         $search = trim(preg_replace('/\s+/', ' ', $search));
                         $terms = explode(' ', $search);
 
@@ -85,8 +142,10 @@ class PassivePaymentResource extends Resource
 
                         if(str_contains(strtolower($search), "tutte")){
                             $list = $query->where('doc_type', '!=', 'TD04')
+                                ->where('passive_invoices.company_id', $companyId)                      // solo le fatture dell'azienda di sessione
                                 ->payable()                                                             // escludo autofatture e fatture estere da autofatturare [Ticket 282]
                                 ->whereHas('piValidation', fn($sub) => $sub->where('pi_validation_status', 'ok'))
+                                ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId))  // solo le fatture del fornitore scelto
                                 ->with(['supplier'])
                                 ->limit(50)
                                 // ->toSql();dd($list);
@@ -95,8 +154,10 @@ class PassivePaymentResource extends Resource
                                 ->toArray();
                         } else {
                             $list = $query->where('doc_type', '!=', 'TD04')
+                                ->where('passive_invoices.company_id', $companyId)                      // solo le fatture dell'azienda di sessione
                                 ->payable()                                                             // escludo autofatture e fatture estere da autofatturare [Ticket 282]
                                 ->whereHas('piValidation', fn($sub) => $sub->where('pi_validation_status', 'ok'))
+                                ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId))  // solo le fatture del fornitore scelto
                                 ->where(function ($mainQuery) use ($terms) {
                                     foreach ($terms as $term) {
                                         $mainQuery->where(function ($subQuery) use ($term) {
@@ -134,16 +195,23 @@ class PassivePaymentResource extends Resource
                             $set('bank', $passiveInvoice->bank);
                             $set('iban', $passiveInvoice->iban);
                             $set('payment_type', $passiveInvoice->payment_type);
+                            $set('supplier_id', $passiveInvoice->supplier_id);                  // il fornitore del pagamento è quello della fattura
                         }
                     })
                     ->live()
-                    ->required()
+                    // ->required()
+                    // facoltativa: senza fattura il pagamento è anticipato (fornitore obbligatorio)
+                    ->required(fn ($get) => !$get('without_invoice'))                       // solo per il pagamento di una fattura (convalidata anche da nascosta, perché salvata)
                     ->disabled(fn ($get) => $get('validated'))
-                    ->columnSpan(6),
+                    ->visible(fn ($get) => !$get('without_invoice'))
+                    ->dehydratedWhenHidden()                                                // salvata vuota quando si passa al pagamento in assenza di fattura
+                    // ->columnSpan(6),
+                    ->columnSpan(9),
                 Forms\Components\TextInput::make('amount')
                     ->label('Importo')
                     ->required()
-                    ->disabled(fn ($get) => !$get('passive_invoice_id') || $get('validated'))
+                    // ->disabled(fn ($get) => !$get('passive_invoice_id') || $get('validated'))
+                    ->disabled(fn ($get) => (!$get('passive_invoice_id') && !$get('supplier_id')) || $get('validated'))  // basta il fornitore per un pagamento anticipato
                     ->live(onBlur: true)
                     ->debounce(2000)
                     ->extraInputAttributes(['class' => 'text-right'])
@@ -241,7 +309,8 @@ class PassivePaymentResource extends Resource
                     ->preload(),
                 Forms\Components\Select::make('payment_type')
                     ->label('Metodo di pagamento')
-                    ->columnSpan(5)
+                    // ->columnSpan(5)
+                    ->columnSpan(4)                                                         // ex 5: sta sulla stessa riga di IBAN e Conto di debito (3 + 5 + 4)
                     ->options(
                         collect(PaymentType::cases())
                             ->sortBy(fn (PaymentType $type) => $type->getLabel(), SORT_NATURAL | SORT_FLAG_CASE)     // ordine alfabetico, ex getOrder() [Ticket 307]
@@ -290,16 +359,20 @@ class PassivePaymentResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('id')->label('🔍 Id')
                     ->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('passiveInvoice.supplier.denomination')
+                // Tables\Columns\TextColumn::make('passiveInvoice.supplier.denomination')
+                Tables\Columns\TextColumn::make('supplier.denomination')                       // fornitore del pagamento: presente anche nei pagamenti anticipati
                     ->label('🔍 Fornitore')
                     ->limit(45)
-                    ->tooltip(fn($record) => $record->passiveInvoice->supplier->denomination)
+                    // ->tooltip(fn($record) => $record->passiveInvoice->supplier->denomination)
+                    ->tooltip(fn($record) => $record->supplier?->denomination)
                     ->sortable()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('passiveInvoice.docType.description')
                     ->label('🔍 Tipo documento')
                     ->limit(45)
-                    ->tooltip(fn($record) => DocType::where('name', $record->passiveInvoice->doc_type)->first()->description)
+                    // ->tooltip(fn($record) => DocType::where('name', $record->passiveInvoice->doc_type)->first()->description)
+                    ->tooltip(fn($record) => $record->passiveInvoice?->docType?->description)   // senza fattura (pagamento anticipato) non c'è tooltip
+                    ->placeholder('—')
                     ->sortable()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('passiveInvoice.number')
@@ -307,10 +380,12 @@ class PassivePaymentResource extends Resource
                     ->getStateUsing(function ($record) {
                         $invoice = $record->passiveInvoice;
                         if (!$invoice) {
-                            return 'Nessuna fattura';
+                            // return 'Nessuna fattura';
+                            return null;                                                        // pagamento anticipato: mostra il placeholder
                         }
-                        return "{$invoice->number}/{$invoice->invoice_date->format('d-m-Y')}";
+                        return "{$invoice->number}/{$invoice->invoice_date?->format('d-m-Y')}";
                     })
+                    ->placeholder('Pagamento anticipato')
                     ->alignRight()
                     ->sortable()
                     ->searchable(),
@@ -433,11 +508,22 @@ class PassivePaymentResource extends Resource
                     // ->multiple()
                     ->searchable()
                     // ->preload()
-                    ->columnSpan(['default' => 'full', 'lg' => 10])
+                    // ->columnSpan(['default' => 'full', 'lg' => 10])
+                    // ->columnSpan(['default' => 'full', 'lg' => 8])                         // ex 10: lascia spazio al filtro dei pagamenti anticipati
+                    ->columnSpan(['default' => 'full', 'lg' => 10])                        // di nuovo 10: il filtro dei pagamenti anticipati è dopo 'Ritenuta d'acconto'
                     ->options(function () {
+                        // $suppliers = Supplier::select('suppliers.id', 'suppliers.denomination')
+                        //     ->join('passive_invoices', 'suppliers.id', '=', 'passive_invoices.supplier_id')
+                        //     ->distinct()
+                        //     ->get()
+                        //     ->pluck('denomination', 'id')
+                        //     ->toArray();
+                        // fornitori che hanno pagamenti (anche anticipati) nell'azienda di sessione
                         $suppliers = Supplier::select('suppliers.id', 'suppliers.denomination')
-                            ->join('passive_invoices', 'suppliers.id', '=', 'passive_invoices.supplier_id')
+                            ->join('passive_payments', 'suppliers.id', '=', 'passive_payments.supplier_id')
+                            ->where('passive_payments.company_id', Filament::getTenant()->id)
                             ->distinct()
+                            ->orderBy('suppliers.denomination')
                             ->get()
                             ->pluck('denomination', 'id')
                             ->toArray();
@@ -447,11 +533,13 @@ class PassivePaymentResource extends Resource
                         if (!isset($data['value'])) {
                             return $query;
                         }
-                        return $query->whereHas('passiveInvoice', function (Builder $innerQuery) use ($data) {
-                            $innerQuery->where('supplier_id', $data['value']);
-                        });
+                        // return $query->whereHas('passiveInvoice', function (Builder $innerQuery) use ($data) {
+                        //     $innerQuery->where('supplier_id', $data['value']);
+                        // });
+                        return $query->where('passive_payments.supplier_id', $data['value']);  // il fornitore è sul pagamento
                     })
                     ->getOptionLabelUsing(fn ($record) => $record?->description),
+                // filtro 'Anticipati' spostato dopo 'Ritenuta d'acconto'
                 SelectFilter::make('validated')
                     ->label('Validati')
                     ->options([
@@ -503,9 +591,15 @@ class PassivePaymentResource extends Resource
                             return $query;
                         }
                         // Entro nella relazione passiveInvoice e filtro sulla sua colonna doc_type
-                        return $query->whereHas('passiveInvoice', function (Builder $innerQuery) use ($data) {
-                            $innerQuery->whereNotIn('doc_type', $data['values']);
-                        });
+                        // return $query->whereHas('passiveInvoice', function (Builder $innerQuery) use ($data) {
+                        //     $innerQuery->whereNotIn('doc_type', $data['values']);
+                        // });
+                        // i pagamenti anticipati non hanno un tipo documento da escludere: restano visibili
+                        return $query->where(fn (Builder $q) => $q
+                            ->advance()
+                            ->orWhereHas('passiveInvoice', function (Builder $innerQuery) use ($data) {
+                                $innerQuery->whereNotIn('doc_type', $data['values']);
+                            }));
                     }),
                 Filter::make('invoice_date_range')                          // filtro per data della fattura [Ticket 293]
                     ->columns(2)
@@ -627,7 +721,8 @@ class PassivePaymentResource extends Resource
                         'yes' => 'Con ritenuta',
                         'no' => 'Senza ritenuta',
                     ])
-                    ->columnSpan(['default' => 'full', 'lg' => 2])
+                    // ->columnSpan(['default' => 'full', 'lg' => 2])
+                    ->columnSpan(['default' => 'full', 'lg' => 3])                         // ex 2: completa la riga di Registrazione con il filtro dei pagamenti anticipati
                     ->query(function (Builder $query, array $data): Builder {
                         if (! isset($data['value'])) {
                             return $query;
@@ -636,6 +731,22 @@ class PassivePaymentResource extends Resource
                         return $query->when($data['value'] === 'yes', fn ($q) => $q->whereHas('passiveInvoice', fn (Builder $inner) => $inner->withholdings()))
                                     ->when($data['value'] === 'no', fn ($q) => $q->whereHas('passiveInvoice', fn (Builder $inner) => $inner->withoutWithholdings()));
                     }),
+                SelectFilter::make('advance')                                       // spostato qui dalla riga del fornitore
+                    ->label('Anticipati')
+                    ->options([
+                        'si' => 'Sì',
+                        'no' => 'No',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        if (!isset($data['value'])) {
+                            return $query;
+                        }
+                        // pagamenti anticipati: registrati senza fattura, in attesa di essere collegati
+                        return $query->when($data['value'] === 'si', fn ($q) => $q->advance())
+                                    ->when($data['value'] === 'no', fn ($q) => $q->whereNotNull('passive_payments.passive_invoice_id'));
+                    })
+                    // ->columnSpan(['default' => 'full', 'lg' => 2]),
+                    ->columnSpan(['default' => 'full', 'lg' => 3]),                        // Registrazione 6 + Ritenuta 3 + Anticipati 3
 
                 SelectFilter::make('payment_type')
                     ->label('Metodo di pagamento')
@@ -653,7 +764,8 @@ class PassivePaymentResource extends Resource
                         }
                         return $query->where('passive_payments.payment_type', $data['value']);
                     })
-                    ->columnSpan(['default' => 'full', 'lg' => 4]),        // ex 5: completa la riga di Registrazione e Ritenuta [Ticket 293]
+                    // ->columnSpan(['default' => 'full', 'lg' => 4]),        // ex 5: completa la riga di Registrazione e Ritenuta [Ticket 293]
+                    ->columnSpan(['default' => 'full', 'lg' => 4]),        // ora sulla riga del Conto (4 + 8)
 
                 // spostato in fondo su tutta la riga dopo l'aggiunta del filtro data fattura [Ticket 293]
                 SelectFilter::make('bank_account_id')
@@ -667,7 +779,8 @@ class PassivePaymentResource extends Resource
                     ->getOptionLabelFromRecordUsing(
                         fn (Model $record) => "{$record->name} {$record->iban}"
                     )
-                    ->columnSpan(['default' => 'full', 'lg' => 12]),       // ex 5 [Ticket 293]
+                    // ->columnSpan(['default' => 'full', 'lg' => 12]),       // ex 5 [Ticket 293]
+                    ->columnSpan(['default' => 'full', 'lg' => 8]),        // accanto al Metodo di pagamento (4 + 8)
             ])
             ->deferFilters()                                    // i filtri si applicano solo cliccando il pulsante
             ->filtersApplyAction(

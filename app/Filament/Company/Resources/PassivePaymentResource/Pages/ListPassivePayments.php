@@ -28,7 +28,7 @@ class ListPassivePayments extends ListRecords
                 ->action(function ($livewire) {
                     // Record della query filtrata della tabella: si stampa quello che si sta vedendo
                     $records = $livewire->getFilteredTableQuery()
-                        ->with('passiveInvoice.supplier')                       // evita una query per riga su fattura e fornitore
+                        ->with(['passiveInvoice.supplier', 'supplier'])         // evita una query per riga su fattura e fornitore (anche dei pagamenti anticipati)
                         ->get();
 
                     $filters = $livewire->tableFilters ?? [];                   // filtri applicati alla tabella

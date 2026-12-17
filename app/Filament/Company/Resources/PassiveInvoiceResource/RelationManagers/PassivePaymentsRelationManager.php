@@ -5,7 +5,11 @@ namespace App\Filament\Company\Resources\PassiveInvoiceResource\RelationManagers
 use App\Enums\PaymentType;
 use App\Enums\PiValidationStatus;
 use App\Models\PassivePayment;
+use App\Models\PiValidation;
 use App\Services\CurrencyService;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Forms;
@@ -250,6 +254,25 @@ class PassivePaymentsRelationManager extends RelationManager
 
                         return $piValidation->pi_validation_status === PiValidationStatus::OK && Auth::user()?->can('create', PassivePayment::class);
                     })
+                    ->beforeFormFilled(function () {
+                        // il fornitore ha pagamenti anticipati: invito a collegarne uno invece di inserire un pagamento doppio
+                        $invoice = $this->getOwnerRecord();
+                        $count = PassivePayment::advance()
+                            ->where('company_id', $invoice->company_id)
+                            ->where('supplier_id', $invoice->supplier_id)
+                            ->count();
+                        if ($count > 0) {
+                            Notification::make()
+                                ->title($count === 1 ? 'Pagamento anticipato presente' : 'Pagamenti anticipati presenti')
+                                ->body(($count === 1
+                                        ? 'Il fornitore ha 1 pagamento anticipato'
+                                        : "Il fornitore ha {$count} pagamenti anticipati")
+                                    . ': valuta di collegarlo con "Collega pagamento anticipato" in alto nella pagina invece di inserire un nuovo pagamento.')
+                                ->warning()
+                                ->persistent()
+                                ->send();
+                        }
+                    })
                     ->after(fn () => $this->dispatch('refreshEditPage'))
                     ->modalWidth('6xl'),
             ])
@@ -262,12 +285,69 @@ class PassivePaymentsRelationManager extends RelationManager
                     ->modalHeading('Modifica pagamento')
                     ->visible(fn ($record) => !$record->validated && Auth::user()?->can('update', PassivePayment::class))
                     ->modalWidth('6xl'),
+                // Rimette il pagamento tra gli anticipati del fornitore (corregge un collegamento sbagliato senza eliminarlo)
+                Tables\Actions\Action::make('unlink')
+                    ->label('Scollega')
+                    ->icon('heroicon-o-link-slash')
+                    ->color('warning')
+                    ->visible(fn ($record) => !$record->validated && Auth::user()?->can('update', PassivePayment::class))
+                    ->requiresConfirmation()
+                    ->modalHeading('Scollega pagamento')
+                    ->modalDescription('Il pagamento viene tolto dalla fattura e torna tra i pagamenti anticipati del fornitore, pronto per essere collegato a un\'altra fattura.')
+                    ->modalSubmitActionLabel('Scollega')
+                    ->action(function (PassivePayment $record) {
+                        $invoice = $this->getOwnerRecord();
+                        $resetValidation = false;
+
+                        DB::transaction(function () use ($record, $invoice, &$resetValidation) {
+                            $record->passive_invoice_id = null;                                 // il modello toglie l'importo dal totale pagato della fattura
+                            $record->save();
+
+                            // senza altri pagamenti, la validazione messa in automatico al collegamento torna 'Da validare'
+                            $invoice->refresh();
+                            if ($invoice->passivePayments()->doesntExist() && $invoice->piValidation?->name === PiValidation::ADVANCE_PAYMENT) {
+                                $invoice->update(['pi_validation_id' => null]);
+                                $resetValidation = true;
+                            }
+                        });
+
+                        Notification::make()
+                            ->title('Pagamento scollegato')
+                            ->body('Il pagamento è tornato tra quelli anticipati del fornitore' . ($resetValidation ? ' e la fattura è tornata "Da validare".' : '.'))
+                            ->success()
+                            ->send();
+
+                        $this->dispatch('refreshEditPage');                                     // aggiorno totali e validazione nella pagina
+                        $this->refreshPassivePayments();                                        // e il pulsante "Nuovo" della scheda
+                    }),
                 Tables\Actions\DeleteAction::make()
                     ->visible(fn ($record) => !$record->validated && Auth::user()?->can('delete', PassivePayment::class)),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    // stesse condizioni dell'eliminazione sulla riga: permesso di eliminazione e solo pagamenti non validati
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->visible(fn () => Auth::user()?->can('delete', PassivePayment::class))
+                        ->action(function (Collection $records) {
+                            $deletable = $records->reject(fn (PassivePayment $payment) => $payment->validated);
+                            $deletable->each->delete();                                         // uno alla volta: il modello aggiorna il totale pagato della fattura
+
+                            $skipped = $records->count() - $deletable->count();
+                            if ($skipped > 0) {
+                                Notification::make()
+                                    ->title($deletable->count() === 1 ? 'Eliminato 1 pagamento' : 'Eliminati ' . $deletable->count() . ' pagamenti')
+                                    ->body($skipped === 1
+                                        ? '1 pagamento validato non è stato eliminato.'
+                                        : "{$skipped} pagamenti validati non sono stati eliminati.")
+                                    ->warning()
+                                    ->send();
+                            } else {
+                                Notification::make()->title('Pagamenti eliminati')->success()->send();
+                            }
+
+                            $this->dispatch('refreshEditPage');                                 // aggiorno i totali nella pagina
+                        }),
                 ]),
             ]);
     }

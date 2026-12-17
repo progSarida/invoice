@@ -193,7 +193,8 @@ class ListClients extends ListRecords
                                 ->columnSpan(4)
                                 ->default(true),
                             Section::make('Documenti da inserire')
-                                ->description(fn($get) => $get('type') === 'accrual' ? 'Le note di credito non sono selezionabili perchè saranno recuperate anche al di fuori del periodo indicato a partire dalle fatture' : '' )
+                                // ->description(fn($get) => $get('type') === 'accrual' ? 'Le note di credito non sono selezionabili perchè saranno recuperate anche al di fuori del periodo indicato a partire dalle fatture' : '' )
+                                ->description(fn($get) => $get('type') === 'accrual' ? 'Le note di credito e di debito non sono selezionabili perchè saranno recuperate anche al di fuori del periodo indicato a partire dalle fatture' : '' )
                                 ->columns(24)
                                 ->collapsed()
                                 ->schema([
@@ -203,7 +204,8 @@ class ListClients extends ListRecords
                                         // ->options(DocType::pluck('description', 'name')->toArray())
                                         ->options(Filament::getTenant()->docTypes()->pluck('description', 'name')->toArray())
                                         ->columns(2)
-                                        ->disableOptionWhen(fn (string $value, $get): bool => $get('type') === 'accrual' && $value === 'TD04')
+                                        // ->disableOptionWhen(fn (string $value, $get): bool => $get('type') === 'accrual' && $value === 'TD04')
+                                        ->disableOptionWhen(fn (string $value, $get): bool => $get('type') === 'accrual' && in_array($value, ['TD04', 'TD05']))   // in competenza le note arrivano dalle fatture
                                         ->dehydrated(true)
                                         ->columnSpan(['sm' => 'full', 'md' => 24])
                                         ->default(function($record, $get) {
@@ -294,7 +296,8 @@ class ListClients extends ListRecords
         }
 
         $temp = $param;
-        $param = $this->closeOpen($data, $temp);                                                            // inserimento 'chiusura/apertura'
+        // $param = $this->closeOpen($data, $temp);                                                            // inserimento 'chiusura/apertura'
+        $param = $this->closeOpen($data, $temp, $residue);                                                  // inserimento 'chiusura/apertura'
 
         // dd($param);
 
@@ -551,7 +554,8 @@ class ListClients extends ListRecords
         // 1. Recupero fatture filtrate per i tipi di documento selezionati
         $invoices = $tenant
             ->invoices()
-            ->with(['docType', 'client', 'creditNotes', 'activePayments']) // Eager loading per evitare query N+1
+            // ->with(['docType', 'client', 'creditNotes', 'activePayments']) // Eager loading per evitare query N+1
+            ->with(['docType', 'client', 'creditNotes', 'debitNotes', 'activePayments']) // Eager loading per evitare query N+1
             ->when($input['docTypes'], function($q) use ($input) {
                 $q->whereHas('docType', fn($subQ) => $subQ->whereIn('name', $input['docTypes']));
             })
@@ -589,11 +593,15 @@ class ListClients extends ListRecords
                     $row['desc'] = $invoice->is_total_with_vat ? 'FT. VENDITA' : 'FT. VENDITA IVA SOSPESA';
                     $row['dare'] = $amount ?? 0;
                     break;
-                case 'TD99': 
+                case 'TD99':
                     $row['desc'] = 'QUADRATURA';
                     $row['dare'] = $amount ?? 0;
                     break;
                 default:
+                    // break;
+                    // altri tipi selezionati (es: TD24, TD02): come nel partitario per esercizio, invece di una riga vuota a 0
+                    $row['desc'] = 'Doc. ' . $invoice->docType->name . '<br>Doc. orig. ' . $invoice->invoiceNumber();
+                    $row['dare'] = $amount ?? 0;
                     break;
             }
 
@@ -614,7 +622,8 @@ class ListClients extends ListRecords
                         ],
                         'num_doc' => $note->invoiceNumber(),
                         'data_doc' => \Carbon\Carbon::parse($note->invoice_date)->format('d/m/Y'),
-                        'desc' => $invoice->is_total_with_vat ? 'FT. VENDITA N. ACCREDITO' : 'N.C. VENDITA IVA SOSPESA',
+                        // 'desc' => $invoice->is_total_with_vat ? 'FT. VENDITA N. ACCREDITO' : 'N.C. VENDITA IVA SOSPESA',
+                        'desc' => $note->is_total_with_vat ? 'FT. VENDITA N. ACCREDITO' : 'N.C. VENDITA IVA SOSPESA',
                         'dare' => 0,
                         'avere' => $noteAmount ?? 0,
                     ];
@@ -636,7 +645,8 @@ class ListClients extends ListRecords
                         ],
                         'num_doc' => $note->invoiceNumber(),
                         'data_doc' => \Carbon\Carbon::parse($note->invoice_date)->format('d/m/Y'),
-                        'desc' => $invoice->is_total_with_vat ? 'FT. VENDITA N. DEBITO' : 'N.D. VENDITA IVA SOSPESA',
+                        // 'desc' => $invoice->is_total_with_vat ? 'FT. VENDITA N. DEBITO' : 'N.D. VENDITA IVA SOSPESA',
+                        'desc' => $note->is_total_with_vat ? 'FT. VENDITA N. DEBITO' : 'N.D. VENDITA IVA SOSPESA',
                         'dare' => $noteAmount ?? 0,
                         'avere' => 0,
                     ];
@@ -862,9 +872,13 @@ class ListClients extends ListRecords
         $tenant = \Filament\Facades\Filament::getTenant();
 
         // 1. Fatture/quadrature (TD01, TD99) con invoice_date < from_date: dare pregresso
+        //    tipi documento allineati alla selezione "Documenti da inserire" (le note sono gestite al punto 2)
+        $selectedTypes = array_values(array_diff((array) ($data['docTypes'] ?? []), ['TD04', 'TD05']));
+        $invoiceTypes = $selectedTypes ?: ['TD01', 'TD99'];
         $invoicesQuery = $tenant
             ->invoices()
-            ->whereHas('docType', fn($q) => $q->whereIn('name', ['TD01', 'TD99']))
+            // ->whereHas('docType', fn($q) => $q->whereIn('name', ['TD01', 'TD99']))
+            ->whereHas('docType', fn($q) => $q->whereIn('name', $invoiceTypes))
             ->where('invoices.invoice_date', '<', $data['from_date'])
             ->when($data['client_id'], fn($q) => $q->where('invoices.client_id', $data['client_id']));
 
@@ -889,6 +903,10 @@ class ListClients extends ListRecords
             // Esercizio: contano le note con invoice_date < from_date,
             // perché le note dopo from_date compariranno come righe indipendenti
             $notesQuery->where('invoices.invoice_date', '<', $data['from_date']);
+            // solo i tipi di nota selezionati, come per le righe del partitario
+            if (!empty($data['docTypes'])) {
+                $notesQuery->whereHas('docType', fn($q) => $q->whereIn('name', array_intersect(['TD04', 'TD05'], (array) $data['docTypes'])));
+            }
         }
 
         $totalAvereNote = 0;
@@ -927,11 +945,13 @@ class ListClients extends ListRecords
         return (float) $residue;
     }
 
-    private function closeOpen($data, $temp)
+    // private function closeOpen($data, $temp)
+    private function closeOpen($data, $temp, ?float $residue = null)                                    // $residue: già calcolato da printLedger
     {
         $param = [];
         $index = 0;
-        $residue = $this->getPrecResidue($data);
+        // $residue = $this->getPrecResidue($data);
+        $residue = $residue ?? $this->getPrecResidue($data);
 
         for ($i = 0; $i < count($temp); $i++) {
             $param[$index] = $temp[$i];

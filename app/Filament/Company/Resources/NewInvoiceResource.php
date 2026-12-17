@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Services\InvoiceListPdfService;
 use App\Filament\Exports\NewInvoiceExporter;
 use App\Models\ContractDetail;
 use Carbon\Carbon;
@@ -56,7 +57,9 @@ use Filament\Forms\Components\Livewire;
 use Filament\Support\Enums\MaxWidth;
 use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use App\Services\BulkDownloadService;
 
 class NewInvoiceResource extends Resource
 {
@@ -542,23 +545,8 @@ class NewInvoiceResource extends Resource
                         ->openUrlInNewTab()
                         // ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records) {
-                            $fileName = 'Fatture_' . Carbon::today()->format('d-m-Y') . '.pdf';
-                            return response()
-                                ->streamDownload(function () use ($records) {
-                                    $pdf = Pdf::loadHTML(
-                                        Blade::render('pdf.new_invoices', [
-                                            'invoices' => $records,
-                                        ])
-                                    )
-                                    ->setPaper('A4', 'landscape')
-                                    ->setOptions([
-                                        'isHtml5ParserEnabled' => true, // Abilita parser HTML5 per CSS avanzato
-                                        'isPhpEnabled' => true, // Abilita PHP nel template
-                                        'isFontSubsettingEnabled' => true, // Ottimizza i font
-                                    ]);
-
-                                    echo $pdf->stream();
-                                }, $fileName);
+                            // generazione spostata in InvoiceListPdfService (oltre le 500 fatture la stampa viene generata in background)
+                            return InvoiceListPdfService::download('active', $records);
                         }),
                     Tables\Actions\BulkAction::make('pdfs')
                         ->label('Scarica PDF')
@@ -566,77 +554,63 @@ class NewInvoiceResource extends Resource
                         ->color(Color::rgb('rgb(255, 0, 0)'))
                         // ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records) {
-                            // Filtra solo le fatture che hanno un PDF disponibile
-                            $recordsWithPdf = $records->filter(function ($record) {
-                                return !empty($record->pdf_path) &&
-                                    Storage::disk(config('filesystems.default'))->exists($record->pdf_path);
-                            });
+                            // la generazione dei PDF mancanti può richiedere tempo quando le fatture selezionate sono molte
+                            set_time_limit(300);
+                            $records->load('docType');
 
-                            if ($recordsWithPdf->isEmpty()) {
+                            $files = [];
+                            $generated = 0;
+                            $failed = [];
+
+                            // Uso il PDF salvato se disponibile; per le fatture senza PDF (fatture vecchie, bozze, preavvisi) lo genero con il layout "Strutturata"
+                            foreach ($records as $record) {
+                                $content = BulkDownloadService::readStoredFile($record->pdf_path);
+                                if ($content !== null) {
+                                    // Mantieni il nome originale del file
+                                    BulkDownloadService::addFile($files, basename($record->pdf_path), $content);
+                                    continue;
+                                }
+                                try {
+                                    BulkDownloadService::addFile($files, self::invoicePdfFileName($record), self::buildInvoicePdf($record, 'hard')->output());
+                                    $generated++;
+                                } catch (\Throwable $e) {
+                                    Log::error('Generazione PDF fattura ' . $record->id . ' non riuscita: ' . $e->getMessage());
+                                    $failed[] = $record->getNewInvoiceNumber();
+                                }
+                            }
+
+                            if (empty($files)) {
                                 Notification::make()
                                     ->title('Nessun PDF disponibile')
-                                    ->body('Nessuna delle fatture selezionate ha un PDF disponibile per il download.')
-                                    ->warning()
+                                    ->body('Non è stato possibile generare il PDF delle fatture selezionate.')
+                                    ->danger()
                                     ->send();
                                 return;
                             }
 
-                            // Se c'è solo un PDF, scaricalo direttamente
-                            if ($recordsWithPdf->count() === 1) {
-                                $record = $recordsWithPdf->first();
-                                return response()->download(
-                                    Storage::disk(config('filesystems.default'))->path($record->pdf_path),
-                                    basename($record->pdf_path)
-                                );
-                            }
+                            // Se c'è solo un PDF, scaricalo direttamente; se ci sono più PDF, crea un archivio ZIP
+                            $response = BulkDownloadService::response($files, 'Fatture_PDF');
 
-                            // Se ci sono più PDF, crea un archivio ZIP
-                            $zipFileName = 'Fatture_PDF_' . now()->format('d-m-Y_His') . '.zip';
-                            $zipPath = storage_path('app/temp/' . $zipFileName);
-
-                            // Crea la directory temp se non esiste
-                            if (!file_exists(storage_path('app/temp'))) {
-                                mkdir(storage_path('app/temp'), 0755, true);
-                            }
-
-                            $zip = new \ZipArchive();
-
-                            if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
-                                foreach ($recordsWithPdf as $record) {
-                                    $pdfPath = Storage::disk(config('filesystems.default'))->path($record->pdf_path);
-
-                                    // Mantieni il nome originale del file
-                                    $fileName = basename($record->pdf_path);
-
-                                    $zip->addFile($pdfPath, $fileName);
-                                }
-
-                                $zip->close();
-
-                                $skippedCount = $records->count() - $recordsWithPdf->count();
-
-                                if ($skippedCount > 0) {
-                                    Notification::make()
-                                        ->title('Download completato con avvisi')
-                                        ->body("Scaricati {$recordsWithPdf->count()} PDF. {$skippedCount} fatture non avevano PDF disponibili.")
-                                        ->warning()
-                                        ->send();
-                                } else {
-                                    Notification::make()
-                                        ->title('Download completato')
-                                        ->body("Scaricati {$recordsWithPdf->count()} PDF.")
-                                        ->success()
-                                        ->send();
-                                }
-
-                                return response()->download($zipPath, $zipFileName)->deleteFileAfterSend(true);
-                            } else {
+                            if (! $response) {
                                 Notification::make()
                                     ->title('Errore')
                                     ->body('Impossibile creare l\'archivio ZIP.')
                                     ->danger()
                                     ->send();
+                                return;
                             }
+
+                            $body = 'Scaricati ' . count($files) . ' PDF' . ($generated > 0 ? ", di cui {$generated} generati al momento perché la fattura non aveva un PDF salvato." : '.');
+                            if (! empty($failed)) {
+                                $body .= ' PDF non generato per: ' . BulkDownloadService::numbersList($failed) . '.';
+                            }
+                            Notification::make()
+                                ->title(empty($failed) ? 'Download completato' : 'Download completato con avvisi')
+                                ->body($body)
+                                ->status(empty($failed) ? 'success' : 'warning')
+                                ->send();
+
+                            return $response;
                         }),
                     Tables\Actions\BulkAction::make('xmls')
                         ->label('Scarica XML')
@@ -644,77 +618,56 @@ class NewInvoiceResource extends Resource
                         ->color(Color::rgb('rgb(255, 123, 0)'))
                         // ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records) {
-                            // Filtra solo le fatture che hanno un PDF disponibile
-                            $recordsWithXml = $records->filter(function ($record) {
-                                return !empty($record->xml_path) &&
-                                    Storage::disk(config('filesystems.default'))->exists($record->xml_path);
-                            });
+                            $files = [];
+                            $missing = [];
 
-                            if ($recordsWithXml->isEmpty()) {
+                            // Filtra solo le fatture che hanno un XML disponibile (l'XML non si può generare: esiste solo per le fatture inviate allo SDI)
+                            foreach ($records as $record) {
+                                $content = BulkDownloadService::readStoredFile($record->xml_path);
+                                if ($content === null) {
+                                    $missing[] = $record->getNewInvoiceNumber();
+                                    continue;
+                                }
+                                // Mantieni il nome originale del file
+                                BulkDownloadService::addFile($files, basename($record->xml_path), $content);
+                            }
+
+                            if (empty($files)) {
                                 Notification::make()
                                     ->title('Nessun XML disponibile')
-                                    ->body('Nessuna delle fatture selezionate ha un XML disponibile per il download.')
+                                    ->body('Nessuna delle fatture selezionate ha un XML disponibile per il download (l\'XML esiste solo per le fatture inviate allo SDI).')
                                     ->warning()
                                     ->send();
                                 return;
                             }
 
-                            // Se c'è solo un XML, scaricalo direttamente
-                            if ($recordsWithXml->count() === 1) {
-                                $record = $recordsWithXml->first();
-                                return response()->download(
-                                    Storage::disk(config('filesystems.default'))->path($record->xml_path),
-                                    basename($record->xml_path)
-                                );
-                            }
+                            // Se c'è solo un XML, scaricalo direttamente; se ci sono più XML, crea un archivio ZIP
+                            $response = BulkDownloadService::response($files, 'Fatture_XML');
 
-                            // Se ci sono più XML, crea un archivio ZIP
-                            $zipFileName = 'Fatture_PDF_' . now()->format('d-m-Y_His') . '.zip';
-                            $zipPath = storage_path('app/temp/' . $zipFileName);
-
-                            // Crea la directory temp se non esiste
-                            if (!file_exists(storage_path('app/temp'))) {
-                                mkdir(storage_path('app/temp'), 0755, true);
-                            }
-
-                            $zip = new \ZipArchive();
-
-                            if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
-                                foreach ($recordsWithXml as $record) {
-                                    $pdfPath = Storage::disk(config('filesystems.default'))->path($record->xml_path);
-
-                                    // Mantieni il nome originale del file
-                                    $fileName = basename($record->xml_path);
-
-                                    $zip->addFile($pdfPath, $fileName);
-                                }
-
-                                $zip->close();
-
-                                $skippedCount = $records->count() - $recordsWithXml->count();
-
-                                if ($skippedCount > 0) {
-                                    Notification::make()
-                                        ->title('Download completato con avvisi')
-                                        ->body("Scaricati {$recordsWithXml->count()} XML. {$skippedCount} fatture non avevano PDF disponibili.")
-                                        ->warning()
-                                        ->send();
-                                } else {
-                                    Notification::make()
-                                        ->title('Download completato')
-                                        ->body("Scaricati {$recordsWithXml->count()} XML.")
-                                        ->success()
-                                        ->send();
-                                }
-
-                                return response()->download($zipPath, $zipFileName)->deleteFileAfterSend(true);
-                            } else {
+                            if (! $response) {
                                 Notification::make()
                                     ->title('Errore')
                                     ->body('Impossibile creare l\'archivio ZIP.')
                                     ->danger()
                                     ->send();
+                                return;
                             }
+
+                            if (! empty($missing)) {
+                                Notification::make()
+                                    ->title('Download completato con avvisi')
+                                    ->body('Scaricati ' . count($files) . ' XML. Senza XML (fatture non inviate allo SDI o precedenti alla fattura elettronica): ' . BulkDownloadService::numbersList($missing) . '.')
+                                    ->warning()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title('Download completato')
+                                    ->body('Scaricati ' . count($files) . ' XML.')
+                                    ->success()
+                                    ->send();
+                            }
+
+                            return $response;
                         }),
                     Tables\Actions\ExportBulkAction::make('xls')
                         ->label('Esporta in Excel')
@@ -846,6 +799,54 @@ class NewInvoiceResource extends Resource
         Notification::make()
             ->title('Dettaglio contratto salvato con successo')
             ->success()
+            ->send();
+    }
+
+    // Avvisa l'operatore se, creando una fattura, il cliente ha già in archivio dei preavvisi di fattura non ancora convertiti
+    // (il controllo vale solo per i documenti del gruppo "Fatture": il preavviso è una bozza non inviabile, le note di variazione si riferiscono al passato)
+    public static function notifyPendingNotices(Get $get, ?DocType $docType): void
+    {
+        $clientId = $get('client_id');
+        if (!$clientId || !$docType || $docType->docGroup?->name !== 'Fatture' || $docType->name === 'TD99') {
+            return;
+        }
+
+        $notices = Invoice::where('company_id', Filament::getTenant()->id)
+            ->where('client_id', $clientId)
+            ->where('sdi_status', SdiStatus::PREAVVISO)                                     // preavvisi non ancora convertiti (la conversione li porta in "da inviare")
+            ->whereHas('docType', fn ($q) => $q->where('name', 'TD00'))
+            ->orderBy('invoice_date')
+            ->get();
+
+        if ($notices->isEmpty()) {
+            return;
+        }
+
+        $max = 5;                                                                           // numero massimo di preavvisi elencati nell'avviso
+        $list = $notices->take($max)->map(fn (Invoice $notice) =>                           // i preavvisi hanno numero 0: li distinguo per data e importo
+            // ogni preavviso su una riga: descrizione a sinistra, freccia in fondo a destra
+            '<div style="display:flex; justify-content:space-between; align-items:center">'
+            . '<span>- del ' . $notice->invoice_date?->format('d/m/Y')
+            . ' (€ ' . number_format((float) $notice->total, 2, ',', '.') . ')</span>'
+            // freccia per aprire il preavviso in una nuova scheda (il form in compilazione non si perde), col colore primario per indicare che è cliccabile
+            // (carattere ↗ e non icona svg: il corpo della notifica viene ripulito dall'html e gli svg vengono rimossi)
+            . '<a href="' . e(self::getUrl('view', ['record' => $notice])) . '" target="_blank" title="Apri il preavviso"'
+            . ' style="color:rgb(var(--primary-600)); font-weight:bold; font-size:1.1em; text-decoration:none; margin-left:12px">&#8599;</a>'
+            . '</div>'
+        )->implode('');
+        if ($notices->count() > $max) {
+            $list .= '<div>e altri ' . ($notices->count() - $max) . '</div>';
+        }
+
+        Notification::make('pending_notices')
+            ->title($notices->count() === 1 ? 'Preavviso di fattura presente' : 'Preavvisi di fattura presenti')
+            ->body(($notices->count() === 1
+                    ? 'Per lo stesso cliente è già presente in archivio un preavviso di fattura'
+                    : 'Per lo stesso cliente sono già presenti in archivio ' . $notices->count() . ' preavvisi di fattura')
+                . ': prima di creare una nuova fattura è buona norma trasformare in fattura '
+                . ($notices->count() === 1 ? 'il preavviso presente' : 'i preavvisi presenti') . ' in archivio.<br>' . $list)
+            ->warning()
+            ->persistent()                                                                  // resta a video finché l'operatore non la chiude
             ->send();
     }
 
@@ -1013,6 +1014,131 @@ class NewInvoiceResource extends Resource
         }
 
         $set('description', trim($description));
+    }
+
+    // Testi di aiuto delle opzioni della duplicazione fattura (usati sia nella pagina di visualizzazione che in quella di modifica)
+    public const DUPLICATE_HELP = [
+        'update_years' => "Imposta anno di bilancio e anno di competenza all'anno corrente. Se non spuntata vengono copiati quelli della fattura originale (se più vecchi di 11 anni viene comunque usato l'anno corrente).",
+        'duplicate_reference' => "Copia Riferimento, Da/A data, Dal/Al numero e Totali, insieme alla descrizione, alle note interne della fattura originale e alle date di inizio/fine periodo delle voci (nella descrizione viene aggiornato solo l'anno di bilancio (abNN)). Se non spuntata i riferimenti restano vuoti e la descrizione viene ricomposta dal contratto.",
+        'duplicate_items' => "Copia le voci inserite manualmente (descrizione, codice, aliquota IVA). Imposta di bollo, riepiloghi, ritenute e casse previdenziali vengono ricalcolati automaticamente. Se non spuntata la fattura viene creata senza voci.",
+        'duplicate_amounts' => "Copia quantità, unità di misura, prezzo unitario e importi delle voci, e quindi i totali della fattura. Se non spuntata le voci vengono copiate senza importi, da compilare.",
+    ];
+
+    public const DUPLICATE_YEARS_FORCED_MESSAGE = "Attenzione: l'anno di bilancio o di competenza della fattura originale è fuori dall'intervallo ammesso ed è stato impostato all'anno corrente";
+
+    /**
+     * Sostituisce nella descrizione solo il codice dell'anno di bilancio (abNN)
+     * lasciando invariato il resto del testo (anche se modificato dall'operatore)
+     */
+    public static function replaceBudgetYearCode(?string $description, $budgetYear): ?string
+    {
+        if (blank($description) || ! preg_match('/^\d{4}$/', (string) $budgetYear)) {
+            return $description;
+        }
+
+        return preg_replace('/\(ab\d{2}\)/', '(ab' . substr((string) $budgetYear, 2) . ')', $description);
+    }
+
+    /**
+     * Imposta anno di bilancio e anno di competenza della fattura duplicata:
+     * se richiesto li attualizza all'anno corrente, altrimenti mantiene quelli della fattura originale
+     * (copiati da replicate), riportandoli all'anno corrente solo se fuori dall'intervallo ammesso dal form.
+     * Restituisce true se almeno uno dei due anni originali è stato forzato all'anno corrente.
+     */
+    // Genera il PDF della fattura ("soft" = Semplice, "hard" = Strutturata): usato dalla stampa della fattura e dal download massivo dei PDF
+    public static function buildInvoicePdf(Invoice $record, string $selection = 'hard')
+    {
+        $vats = $record->vatResume();                                           // Creazione array con dati riepiloghi IVA
+        // dd($vats);
+        $funds = $record->getFundBreakdown();                                   // Creazione array con dati casse previdenziali
+        // dd($funds);
+        if(count($funds) > 0)
+            $vats = $record->updateResume($vats, $funds);                       // Aggiorna l'array con dati riepiloghi IVA con i dati delle casse previdenziali
+        // dd($vats);
+        $grouped = collect($vats)                                               // Raggruppamento dati riepilochi IVA in base a aliquota
+            ->groupBy('%')
+            ->where('auto', false)
+            ->map(function ($items, $percent){
+                return [
+                    '%' => $percent,
+                    'taxable' => $items->sum('taxable'),
+                    'vat' => $items->sum('vat'),
+                    'total' => $items->sum('total'),
+                    'norm' => $items->first()['norm'],
+                    'free' => $items->first()['free'],
+                ];
+            })
+            ->values()
+            ->toArray();
+
+        if($selection == "hard"){
+            $pdf = Pdf::loadView('pdf.invoice', [
+                'invoice' => $record,
+                'vats' => $grouped,
+                'funds' => $funds,
+            ]);
+        }
+        else{
+            $pdf = Pdf::loadView('pdf.invoice_alt', [
+                'invoice' => $record,
+                'vats' => $grouped,
+                'funds' => $funds,
+            ]);
+        }
+
+        $pdf->setPaper('A4', 'portrait');
+
+        $pdf->setOptions(['margin-top' => 0]);
+
+        return $pdf;
+    }
+
+    // Nome del file PDF della fattura generato dalla stampa (es. fattura-001_02_2026.pdf)
+    public static function invoicePdfFileName(Invoice $record): string
+    {
+        $tipo = '';
+        switch($record->docType->name){
+            case 'TD00':
+                $tipo = 'preavviso';
+                break;
+            case 'TD99':
+                $tipo = 'quadratura';
+                break;
+            case 'TD01':
+                $tipo = 'fattura';
+                break;
+            case 'TD04':
+                $tipo = 'nota';
+                break;
+        }
+
+        return $tipo . '-' . $record->printNumber() . '.pdf';
+    }
+
+    public static function setDuplicateYears(Invoice $newInvoice, bool $updateYears): bool
+    {
+        $currentYear = now()->year;
+
+        if ($updateYears) {
+            $newInvoice->budget_year = $currentYear;                                            // imposto anno corrente
+            $newInvoice->accrual_year = $currentYear;                                           // imposto anno corrente
+            return false;
+        }
+
+        $minRecentYear = $currentYear - 11;                                                     // stesso intervallo della validazione del form
+        $isValid = fn ($year) => (int) $year === 1901 || ((int) $year >= $minRecentYear && (int) $year <= $currentYear);
+
+        $forced = false;
+        if (! $isValid($newInvoice->budget_year)) {
+            $newInvoice->budget_year = $currentYear;
+            $forced = true;
+        }
+        if (! $isValid($newInvoice->accrual_year)) {
+            $newInvoice->accrual_year = $currentYear;
+            $forced = true;
+        }
+
+        return $forced;
     }
 
     protected static function formatDate($date): string

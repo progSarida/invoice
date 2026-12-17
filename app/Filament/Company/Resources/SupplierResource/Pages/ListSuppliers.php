@@ -137,6 +137,10 @@ class ListSuppliers extends ListRecords
                                 ->label('Con residuo precedente')
                                 ->columnSpan(4)
                                 ->default(true),
+                            Checkbox::make('advance_payments')                                          // pagamenti senza fattura collegata
+                                ->label('Con pagamenti anticipati')
+                                ->columnSpan(3)
+                                ->default(false),
                             Section::make('Documenti da inserire')
                                 ->columns(24)
                                 ->collapsed()
@@ -193,9 +197,11 @@ class ListSuppliers extends ListRecords
         $input['prec_residue'] = $precResidue = $data['prec_residue'];
         $input['docTypes'] = $docTypes = $data['docTypes'];
         $input['output_format'] = $outputFormat = $data['output_format'] ?? 'pdf';
+        $input['advance_payments'] = (bool) ($data['advance_payments'] ?? false);
 
-        // $residue = $this->getPrecResidue($input);                                                            // residuo precedente   
-        $residue = 0;                            
+        // $residue = $this->getPrecResidue($input);                                                            // residuo precedente
+        // $residue = 0;
+        $residue = $this->getPrecResidue($input);                                                           // residuo precedente (stampato nell'intestazione e usato da closeOpen)
         $saldo = $input['prec_residue'] ? $residue : 0;                                                               // saldo iniziale
 
         if ($type === 'accrual') {
@@ -231,7 +237,8 @@ class ListSuppliers extends ListRecords
         }
 
         $temp = $param;
-        $param = $this->closeOpen($data, $temp);                                                            // inserimento 'chiusura/apertura'
+        // $param = $this->closeOpen($data, $temp);                                                            // inserimento 'chiusura/apertura'
+        $param = $this->closeOpen($data, $temp, $residue);                                                  // inserimento 'chiusura/apertura'
 
         // dd($param);
 
@@ -418,7 +425,8 @@ class ListSuppliers extends ListRecords
                     break;
                 case 'TD04':
                     $row['desc'] = 'FT. ACQUISTO N. ACCREDITO';
-                    $row['avere'] = $amount ?? 0;
+                    // $row['avere'] = $amount ?? 0;
+                    $row['dare'] = $amount ?? 0;                                                    // la nota di credito riduce il debito (come le note collegate)
                     break;
                 case 'TD05':
                     $row['desc'] = 'FT. ACQUISTO N. ADDEBITO';
@@ -426,6 +434,11 @@ class ListSuppliers extends ListRecords
                     break;
                 case 'TD18':
                     $row['desc'] = 'FT. ACQUISTO INTRA';
+                    $row['avere'] = $amount ?? 0;
+                    break;
+                default:
+                    // altri tipi selezionati (es: 0001 pagamenti senza fattura alla PA): debito, invece di una riga vuota a 0
+                    $row['desc'] = mb_strtoupper($invoice->docType->description ?? $invoice->doc_type);
                     $row['avere'] = $amount ?? 0;
                     break;
             }
@@ -511,7 +524,43 @@ class ListSuppliers extends ListRecords
             }
         }
 
+        // Pagamenti anticipati (senza fattura): non avendo una data fattura si usa la data del pagamento
+        if (!empty($input['advance_payments'])) {
+            $param = array_merge($param, $this->getAdvancePaymentRows($input));
+        }
+
         return $param;
+    }
+
+    // Righe del partitario per i pagamenti anticipati (senza fattura collegata) con payment_date nel periodo
+    private function getAdvancePaymentRows(array $input): array
+    {
+        $tenant = \Filament\Facades\Filament::getTenant();
+
+        return \App\Models\PassivePayment::query()
+            ->advance()
+            ->where('company_id', $tenant->id)
+            ->with('supplier')
+            ->when($input['supplier_id'], fn($q) => $q->where('supplier_id', $input['supplier_id']))
+            ->when($input['from_date'], fn($q) => $q->where('payment_date', '>=', $input['from_date']))
+            ->when($input['to_date'], fn($q) => $q->where('payment_date', '<=', $input['to_date']))
+            ->orderBy('payment_date')
+            ->get()
+            ->map(fn($payment) => [
+                'order' => \Carbon\Carbon::parse($payment->payment_date)->valueOf(),
+                'reg' => \Carbon\Carbon::parse($payment->payment_date)->format('d/m/Y'),
+                'fornitore' => [
+                    'nome' => $payment->supplier?->denomination,
+                    'pi' => $payment->supplier?->vat_code,
+                    'cf' => $payment->supplier?->tax_code,
+                ],
+                'num_doc' => '',
+                'data_doc' => '',
+                'desc' => 'PAGAMENTO ANTICIPATO',
+                'dare' => $payment->amount ?? 0,
+                'avere' => 0,
+            ])
+            ->all();
     }
 
     private function createYearLedgerOld(array $input): array
@@ -677,7 +726,8 @@ class ListSuppliers extends ListRecords
                     break;
                 case 'TD04':
                     $row['desc'] = 'FT. ACQUISTO N. ACCREDITO';
-                    $row['avere'] = $amount ?? 0;
+                    // $row['avere'] = $amount ?? 0;
+                    $row['dare'] = $amount ?? 0;                                                    // la nota di credito riduce il debito (come le note collegate)
                     break;
                 case 'TD05':
                     $row['desc'] = 'FT. ACQUISTO N. ADDEBITO';
@@ -687,6 +737,11 @@ class ListSuppliers extends ListRecords
                 //     $row['desc'] = 'FT. ACQUISTO INTRA';
                 //     $row['avere'] = $amount ?? 0;
                 //     break;
+                default:
+                    // altri tipi selezionati (es: 0001 pagamenti senza fattura alla PA): debito, invece di una riga vuota a 0
+                    $row['desc'] = mb_strtoupper($invoice->docType->description ?? $invoice->doc_type);
+                    $row['avere'] = $amount ?? 0;
+                    break;
             }
 
             $param[] = $row;
@@ -740,6 +795,11 @@ class ListSuppliers extends ListRecords
             ];
         }
 
+        // 3. Pagamenti anticipati (senza fattura): la selezione dei tipi documento non si applica
+        if (!empty($input['advance_payments'])) {
+            $param = array_merge($param, $this->getAdvancePaymentRows($input));
+        }
+
         return $param;
     }
 
@@ -748,12 +808,13 @@ class ListSuppliers extends ListRecords
         $type = $data['type'] ?? 'accrual';
         $historicResidue = 0;
 
-        if ($data['supplier_id']) {
-            $supplier = Supplier::find($data['supplier_id']);
-            $historicResidue = $supplier ? (float) $supplier->residue : 0;
-        } else {
-            $historicResidue = (float) Supplier::sum('residue');
-        }
+        // la tabella suppliers non ha la colonna 'residue' (esiste solo su clients): con "Tutti" la query andava in errore
+        // if ($data['supplier_id']) {
+        //     $supplier = Supplier::find($data['supplier_id']);
+        //     $historicResidue = $supplier ? (float) $supplier->residue : 0;
+        // } else {
+        //     $historicResidue = (float) Supplier::sum('residue');
+        // }
 
         if (!$data['from_date']) {
             return $historicResidue;
@@ -762,68 +823,127 @@ class ListSuppliers extends ListRecords
         $tenant = \Filament\Facades\Filament::getTenant();
 
         // 1. Fatture/quadrature (TD01, TD99) con invoice_date < from_date: dare pregresso
+        //    tipi documento allineati alla selezione "Documenti da inserire" (in mancanza, l'elenco storico)
+        $invoiceTypes = !empty($data['docTypes']) ? (array) $data['docTypes'] : ['0000', 'TD01', 'TD02', 'TD03', 'TD05', 'TD06', 'TD24'];
         $invoicesQuery = $tenant
             ->passiveInvoices()
             ->whereNull('parent_id')
-            ->whereIn('doc_type', ['0000', 'TD01', 'TD02', 'TD03','TD05','TD06', 'TD24'])
+            // ->whereIn('doc_type', ['0000', 'TD01', 'TD02', 'TD03','TD05','TD06', 'TD24'])
+            ->whereIn('doc_type', $invoiceTypes)
             ->where('passive_invoices.invoice_date', '<', $data['from_date'])
             ->when($data['supplier_id'], fn($q) => $q->where('passive_invoices.supplier_id', $data['supplier_id']));
 
         $totalAvere = 0;
         foreach ((clone $invoicesQuery)->get() as $invoice) {
-            $totalAvere += $invoice->total;
+            // $totalAvere += $invoice->total;
+            $totalAvere += $invoice->doc_type === 'TD04' ? -$invoice->total : $invoice->total;      // TD04 senza riferimento: riduce il debito
         }
 
-        // 2. Note di credito (TD04) con invoice_date < from_date: avere pregresso
-        $creditNotesQuery = $tenant
+        // 2. Note collegate a una fattura: credito (TD04) riduce il debito, debito (TD05) lo aumenta
+        //    la logica CAMBIA in base al tipo di partitario (come per i clienti)
+        $notesQuery = $tenant
             ->passiveInvoices()
             ->whereNotNull('parent_id')
-            ->where('doc_type', 'TD04')
-            ->where('passive_invoices.invoice_date', '<', $data['from_date'])
+            ->whereIn('doc_type', ['TD04', 'TD05'])
             ->when($data['supplier_id'], fn($q) => $q->where('passive_invoices.supplier_id', $data['supplier_id']));
+
+        if ($type === 'accrual') {
+            // Competenza: le note delle fatture pregresse, indipendentemente dalla loro data,
+            // perché nel partitario compaiono solo insieme alla fattura a cui sono collegate
+            $notesQuery->whereIn('passive_invoices.parent_id', (clone $invoicesQuery)->select('passive_invoices.id'));
+        } else {
+            // Esercizio: le note (dei tipi selezionati) con invoice_date < from_date,
+            // perché le note dopo from_date compariranno come righe indipendenti
+            $notesQuery->where('passive_invoices.invoice_date', '<', $data['from_date']);
+            if (!empty($data['docTypes'])) {
+                $notesQuery->whereIn('doc_type', array_intersect(['TD04', 'TD05'], (array) $data['docTypes']));
+            }
+        }
 
         $totalDareNote = 0;
-        foreach ($creditNotesQuery->get() as $note) {
-            $totalDareNote += $note->total;
-        }
-
-        $debitNotesQuery = $tenant
-            ->passiveInvoices()
-            ->whereNotNull('parent_id')
-            ->where('doc_type', 'TD04')
-            ->where('passive_invoices.invoice_date', '<', $data['from_date'])
-            ->when($data['supplier_id'], fn($q) => $q->where('passive_invoices.supplier_id', $data['supplier_id']));
-
         $totalAvereNote = 0;
-        foreach ($debitNotesQuery->get() as $note) {
-            $totalAvereNote += $note->total;
+        foreach ($notesQuery->get() as $note) {
+            if ($note->doc_type === 'TD04') {
+                $totalDareNote += $note->total;
+            } else {
+                $totalAvereNote += $note->total;
+            }
         }
+
+        // // 2. Note di credito (TD04) con invoice_date < from_date: avere pregresso
+        // $creditNotesQuery = $tenant
+        //     ->passiveInvoices()
+        //     ->whereNotNull('parent_id')
+        //     ->where('doc_type', 'TD04')
+        //     ->where('passive_invoices.invoice_date', '<', $data['from_date'])
+        //     ->when($data['supplier_id'], fn($q) => $q->where('passive_invoices.supplier_id', $data['supplier_id']));
+        //
+        // $totalDareNote = 0;
+        // foreach ($creditNotesQuery->get() as $note) {
+        //     $totalDareNote += $note->total;
+        // }
+        //
+        // $debitNotesQuery = $tenant
+        //     ->passiveInvoices()
+        //     ->whereNotNull('parent_id')
+        //     // ->where('doc_type', 'TD04')
+        //     ->where('doc_type', 'TD05')                                                     // note di debito (era TD04 per errore: annullava le note di credito)
+        //     ->where('passive_invoices.invoice_date', '<', $data['from_date'])
+        //     ->when($data['supplier_id'], fn($q) => $q->where('passive_invoices.supplier_id', $data['supplier_id']));
+        //
+        // $totalAvereNote = 0;
+        // foreach ($debitNotesQuery->get() as $note) {
+        //     $totalAvereNote += $note->total;
+        // }
 
         // 3. Pagamenti: la logica CAMBIA in base al tipo di partitario
         if ($type === 'accrual') {
             // Competenza: contano TUTTI i pagamenti collegati alle fatture pregresse,
             // indipendentemente da payment_date (non compariranno mai come riga separata)
-            $totalPayment = (float) (clone $invoicesQuery)->sum('total_payment');
+            // $totalPayment = (float) (clone $invoicesQuery)->sum('total_payment');
+            // somma dei pagamenti registrati (stessa fonte delle righe del partitario) e non della colonna total_payment
+            $totalPayment = (float) \App\Models\PassivePayment::query()
+                ->where('company_id', $tenant->id)
+                ->whereIn('passive_invoice_id', (clone $invoicesQuery)->select('passive_invoices.id'))
+                ->sum('amount');
         } else {
             // Esercizio: contano solo i pagamenti con payment_date < from_date, su QUALSIASI fattura,
             // perché i pagamenti dopo from_date compariranno come righe indipendenti
             $totalPayment = (float) \App\Models\PassivePayment::query()
                 ->where('company_id', $tenant->id)
                 ->whereHas('passiveInvoice', fn($q) => $q->when($data['supplier_id'], fn($qq) => $qq->where('supplier_id', $data['supplier_id'])))
+                // stessi tipi documento delle righe del partitario per esercizio
+                ->whereHas('passiveInvoice', fn($q) => $q->when($data['docTypes'] ?? null, fn($qq) => $qq->whereIn('doc_type', $data['docTypes'])))
                 ->where('payment_date', '<', $data['from_date'])
                 ->sum('amount');
         }
 
-        $residue = $historicResidue + $totalAvere - $totalDareNote + $totalAvereNote - $totalPayment;
+        // 4. Pagamenti anticipati (senza fattura) con payment_date < from_date, per entrambi i tipi di partitario
+        //    (le query precedenti passano dalle fatture, quindi non li contano mai: nessun doppio conteggio)
+        if (!empty($data['advance_payments'])) {
+            $totalPayment += (float) \App\Models\PassivePayment::query()
+                ->advance()
+                ->where('company_id', $tenant->id)
+                ->when($data['supplier_id'], fn($q) => $q->where('supplier_id', $data['supplier_id']))
+                ->where('payment_date', '<', $data['from_date'])
+                ->sum('amount');
+        }
+
+        // $residue = $historicResidue + $totalAvere - $totalDareNote + $totalAvereNote - $totalPayment;
+        // le righe calcolano il saldo come dare - avere (fatture in avere => debito negativo):
+        // il residuo va espresso con la stessa convenzione, quindi il debito pregresso è negativo
+        $residue = $historicResidue - ($totalAvere - $totalDareNote + $totalAvereNote - $totalPayment);
 
         return (float) $residue;
     }
 
-    private function closeOpen(array $data, array $temp)
+    // private function closeOpen(array $data, array $temp)
+    private function closeOpen(array $data, array $temp, ?float $residue = null)                        // $residue: già calcolato da printLedger
     {
         $param = [];
         $index = 0;
-        $residue = $this->getPrecResidue($data);
+        // $residue = $this->getPrecResidue($data);
+        $residue = $residue ?? $this->getPrecResidue($data);
 
         for ($i = 0; $i < count($temp); $i++) {
             $param[$index] = $temp[$i];

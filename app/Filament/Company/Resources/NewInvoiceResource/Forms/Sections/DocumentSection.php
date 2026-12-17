@@ -36,8 +36,11 @@ class DocumentSection
                 Forms\Components\Select::make('doc_type_id')->label('Tipo documento')
                     ->required()
                     ->live()
-                    ->afterStateUpdated(function (Get $get, Set $set, ?int $state) {
+                    ->afterStateUpdated(function (Get $get, Set $set, ?int $state, string $operation) {
                         $docType = DocType::find($state);
+                        if ($operation === 'create') {
+                            NewInvoiceResource::notifyPendingNotices($get, $docType);       // avviso se il cliente ha preavvisi di fattura non ancora convertiti
+                        }
                         if($docType?->name === 'TD00'){
                             $set('number', 0);
                             NewInvoiceResource::invoiceNumber($get, $set);
@@ -496,6 +499,9 @@ class DocumentSection
                         $docType = DocType::find($get('doc_type_id'));
                         return $docType?->name == 'TD99';
                     })
+                    // all'uscita dal campo aggiorno solo il codice (abNN) nella descrizione, senza toccare il resto del testo
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set, $state) => $set('description', NewInvoiceResource::replaceBudgetYearCode($get('description'), $state)))
                     ->columnSpan(2),
 
                 Forms\Components\TextInput::make('accrual_year')->label('Anno di competenza')

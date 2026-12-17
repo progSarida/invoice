@@ -13,6 +13,7 @@ class PassivePayment extends Model
     protected $fillable = [
         'company_id',
         'passive_invoice_id',
+        'supplier_id',                                                          // sempre presente: preso dalla fattura o indicato a mano nei pagamenti anticipati
         'amount',
         'payment_date',
         'bank',
@@ -41,6 +42,23 @@ class PassivePayment extends Model
         return $this->belongsTo(PassiveInvoice::class, 'passive_invoice_id');
     }
 
+    public function supplier(){
+        return $this->belongsTo(Supplier::class);
+    }
+
+    /**
+     * Pagamenti anticipati: registrati prima dell'arrivo della fattura, quindi senza fattura collegata
+     */
+    public function scopeAdvance($query)
+    {
+        return $query->whereNull('passive_payments.passive_invoice_id');
+    }
+
+    public function isAdvance(): bool
+    {
+        return is_null($this->passive_invoice_id);
+    }
+
     public function bankAccount(){
         return $this->belongsTo(BankAccount::class);
     }
@@ -60,6 +78,10 @@ class PassivePayment extends Model
      */
     protected static function ensureInvoiceIsPayable(PassivePayment $payment): void
     {
+        if (is_null($payment->passive_invoice_id)) {                            // pagamento anticipato: non c'è ancora una fattura da controllare
+            return;
+        }
+
         $invoice = PassiveInvoice::with('piValidation')->find($payment->passive_invoice_id);
 
         if ($invoice?->piValidation?->pi_validation_status !== PiValidationStatus::OK) {
@@ -69,8 +91,29 @@ class PassivePayment extends Model
         }
     }
 
+    /**
+     * Il fornitore del pagamento è quello della fattura, se presente; senza fattura (pagamento
+     * anticipato) deve essere indicato a mano.
+     */
+    protected static function syncSupplier(PassivePayment $payment): void
+    {
+        if ($payment->passive_invoice_id) {
+            $payment->supplier_id = PassiveInvoice::whereKey($payment->passive_invoice_id)->value('supplier_id');
+        }
+
+        if (is_null($payment->supplier_id)) {
+            throw ValidationException::withMessages([
+                'supplier_id' => 'Indicare la fattura o, per un pagamento anticipato, il fornitore.',
+            ]);
+        }
+    }
+
     protected static function booted()
     {
+        static::saving(function ($payment) {
+            static::syncSupplier($payment);                                     // fornitore dalla fattura o obbligatorio se manca la fattura
+        });
+
         static::creating(function ($payment) {
             static::ensureInvoiceIsPayable($payment);                           // fattura validata per il pagamento [Ticket 284]
 
@@ -99,6 +142,27 @@ class PassivePayment extends Model
             // $payment->registration_user_id = Auth::id();
             $updatedInvoice = false;
             $invoice = $payment->passiveInvoice;
+
+            // cambio di fattura (es. collegamento di un pagamento anticipato): tolgo l'importo originale
+            // dalla fattura precedente, se c'era, e lo aggiungo alla nuova
+            if ($payment->isDirty('passive_invoice_id')) {
+                $oldInvoice = PassiveInvoice::find($payment->getOriginal('passive_invoice_id'));
+                if ($oldInvoice) {
+                    $oldInvoice->total_payment -= $payment->getOriginal('amount');
+                    $oldInvoice->save();
+                }
+
+                $invoice = PassiveInvoice::find($payment->passive_invoice_id);
+                $payment->setRelation('passiveInvoice', $invoice);
+                if ($invoice) {
+                    $invoice->total_payment += $payment->amount;
+                    if (is_null($invoice->last_payment_date) || $invoice->last_payment_date < $payment->payment_date) {
+                        $invoice->last_payment_date = $payment->payment_date;
+                    }
+                    $invoice->save();
+                }
+                $invoice = null;                                                // totali già aggiornati: salto i controlli successivi su importo e data
+            }
 
             if ($payment->isDirty('amount') && $invoice) {
                 $originalAmount = $payment->getOriginal('amount');

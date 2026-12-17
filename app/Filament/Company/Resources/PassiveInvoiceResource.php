@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Services\InvoiceListPdfService;
 use App\Enums\PiValidationStatus;
 use App\Filament\Company\Resources\PassiveInvoiceResource\Pages;
 use App\Filament\Company\Resources\PassiveInvoiceResource\RelationManagers;
@@ -52,6 +53,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Storage;
+use App\Services\BulkDownloadService;
 
 class PassiveInvoiceResource extends Resource
 {
@@ -157,7 +159,12 @@ class PassiveInvoiceResource extends Resource
                     ->sortable(),
                 TextColumn::make('number')
                     ->label('🔍 Numero')
-                    ->alignRight()
+                    // ->alignRight()
+                    ->alignLeft()                                                           // allineato a sinistra
+                    ->width('22ch')                                                         // larghezza bloccata a 22 caratteri
+                    ->extraCellAttributes(['style' => 'width: 22ch; max-width: 22ch'])
+                    ->limit(22)                                                             // i numeri più lunghi vengono troncati...
+                    ->tooltip(fn ($state) => mb_strlen((string) $state) > 22 ? $state : null) // ...e mostrati interi al passaggio del mouse
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('invoice_date')
@@ -312,7 +319,10 @@ class PassiveInvoiceResource extends Resource
                     ->iconSize('lg')
                     ->url(fn($record): ?string => $record?->pdf_path ? Storage::temporaryUrl($record?->pdf_path,now()->addMinutes(1)) : null)
                     ->openUrlInNewTab()
-                    ->visible(fn($record) => $record && $record?->pdf_path),
+                    // visibile solo se il PDF esiste davvero sul disco (come nelle fatture attive)
+                    ->visible(fn($record) => $record &&
+                        !empty($record->pdf_path) &&
+                        Storage::disk(config('filesystems.default'))->exists($record->pdf_path)),
                 Action::make('download_xml')
                     ->label('')
                     ->tooltip('Scarica XML')
@@ -320,7 +330,10 @@ class PassiveInvoiceResource extends Resource
                     ->iconSize('lg')
                     ->url(fn($record): ?string => $record?->xml_path ? Storage::temporaryUrl($record?->xml_path,now()->addMinutes(1)) : null)
                     ->openUrlInNewTab()
-                    ->visible(fn($record) => $record && $record?->xml_path),
+                    // visibile solo se l'XML esiste davvero sul disco (come nelle fatture attive)
+                    ->visible(fn($record) => $record &&
+                        !empty($record->xml_path) &&
+                        Storage::disk(config('filesystems.default'))->exists($record->xml_path)),
                 Action::make('validate')
                     ->label('Valida fattura')
                     // ->icon('fluentui-checkmark-starburst-20-o')
@@ -355,23 +368,8 @@ class PassiveInvoiceResource extends Resource
                         ->openUrlInNewTab()
                         // ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records) {
-                            $fileName = 'Fatture_' . Carbon::today()->format('d-m-Y') . '.pdf';
-                            return response()
-                                ->streamDownload(function () use ($records) {
-                                    $pdf = Pdf::loadHTML(
-                                        Blade::render('pdf.passive_invoices', [
-                                            'invoices' => $records,
-                                        ])
-                                    )
-                                    ->setPaper('A4', 'landscape')
-                                    ->setOptions([
-                                        'isHtml5ParserEnabled' => true, // Abilita parser HTML5 per CSS avanzato
-                                        'isPhpEnabled' => true, // Abilita PHP nel template
-                                        'isFontSubsettingEnabled' => true, // Ottimizza i font
-                                    ]);
-
-                                    echo $pdf->stream();
-                                }, $fileName);
+                            // generazione spostata in InvoiceListPdfService (oltre le 500 fatture la stampa viene generata in background)
+                            return InvoiceListPdfService::download('passive', $records);
                         }),
                     Tables\Actions\BulkAction::make('pdfs')
                         ->label('Scarica PDF')
@@ -379,13 +377,21 @@ class PassiveInvoiceResource extends Resource
                         ->color(Color::rgb('rgb(255, 0, 0)'))
                         // ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records) {
-                            // Filtra solo le fatture che hanno un PDF disponibile
-                            $recordsWithPdf = $records->filter(function ($record) {
-                                return !empty($record->pdf_path) &&
-                                    Storage::disk(config('filesystems.default'))->exists($record->pdf_path);
-                            });
+                            $files = [];
+                            $missing = [];
 
-                            if ($recordsWithPdf->isEmpty()) {
+                            // Filtra solo le fatture che hanno un PDF disponibile
+                            foreach ($records as $record) {
+                                $content = BulkDownloadService::readStoredFile($record->pdf_path);
+                                if ($content === null) {
+                                    $missing[] = $record->number;
+                                    continue;
+                                }
+                                // Mantieni il nome originale del file
+                                BulkDownloadService::addFile($files, basename($record->pdf_path), $content);
+                            }
+
+                            if (empty($files)) {
                                 Notification::make()
                                     ->title('Nessun PDF disponibile')
                                     ->body('Nessuna delle fatture selezionate ha un PDF disponibile per il download.')
@@ -394,62 +400,33 @@ class PassiveInvoiceResource extends Resource
                                 return;
                             }
 
-                            // Se c'è solo un PDF, scaricalo direttamente
-                            if ($recordsWithPdf->count() === 1) {
-                                $record = $recordsWithPdf->first();
-                                return response()->download(
-                                    Storage::disk(config('filesystems.default'))->path($record->pdf_path),
-                                    basename($record->pdf_path)
-                                );
-                            }
+                            // Se c'è solo un PDF, scaricalo direttamente; se ci sono più PDF, crea un archivio ZIP
+                            $response = BulkDownloadService::response($files, 'Fatture_passive_PDF');
 
-                            // Se ci sono più PDF, crea un archivio ZIP
-                            $zipFileName = 'Fatture_PDF_' . now()->format('d-m-Y_His') . '.zip';
-                            $zipPath = storage_path('app/temp/' . $zipFileName);
-
-                            // Crea la directory temp se non esiste
-                            if (!file_exists(storage_path('app/temp'))) {
-                                mkdir(storage_path('app/temp'), 0755, true);
-                            }
-
-                            $zip = new \ZipArchive();
-
-                            if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
-                                foreach ($recordsWithPdf as $record) {
-                                    $pdfPath = Storage::disk(config('filesystems.default'))->path($record->pdf_path);
-
-                                    // Mantieni il nome originale del file
-                                    $fileName = basename($record->pdf_path);
-
-                                    $zip->addFile($pdfPath, $fileName);
-                                }
-
-                                $zip->close();
-
-                                $skippedCount = $records->count() - $recordsWithPdf->count();
-
-                                if ($skippedCount > 0) {
-                                    Notification::make()
-                                        ->title('Download completato con avvisi')
-                                        ->body("Scaricati {$recordsWithPdf->count()} PDF. {$skippedCount} fatture non avevano PDF disponibili.")
-                                        ->warning()
-                                        ->send();
-                                } else {
-                                    Notification::make()
-                                        ->title('Download completato')
-                                        ->body("Scaricati {$recordsWithPdf->count()} PDF.")
-                                        ->success()
-                                        ->send();
-                                }
-
-                                return response()->download($zipPath, $zipFileName)->deleteFileAfterSend(true);
-                            } else {
+                            if (! $response) {
                                 Notification::make()
                                     ->title('Errore')
                                     ->body('Impossibile creare l\'archivio ZIP.')
                                     ->danger()
                                     ->send();
+                                return;
                             }
+
+                            if (! empty($missing)) {
+                                Notification::make()
+                                    ->title('Download completato con avvisi')
+                                    ->body('Scaricati ' . count($files) . ' PDF. Senza PDF: ' . BulkDownloadService::numbersList($missing) . '.')
+                                    ->warning()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title('Download completato')
+                                    ->body('Scaricati ' . count($files) . ' PDF.')
+                                    ->success()
+                                    ->send();
+                            }
+
+                            return $response;
                         }),
                     Tables\Actions\BulkAction::make('xmls')
                         ->label('Scarica XML')
@@ -457,13 +434,21 @@ class PassiveInvoiceResource extends Resource
                         ->color(Color::rgb('rgb(255, 123, 0)'))
                         // ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records) {
-                            // Filtra solo le fatture che hanno un PDF disponibile
-                            $recordsWithXml = $records->filter(function ($record) {
-                                return !empty($record->xml_path) &&
-                                    Storage::disk(config('filesystems.default'))->exists($record->xml_path);
-                            });
+                            $files = [];
+                            $missing = [];
 
-                            if ($recordsWithXml->isEmpty()) {
+                            // Filtra solo le fatture che hanno un XML disponibile
+                            foreach ($records as $record) {
+                                $content = BulkDownloadService::readStoredFile($record->xml_path);
+                                if ($content === null) {
+                                    $missing[] = $record->number;
+                                    continue;
+                                }
+                                // Mantieni il nome originale del file
+                                BulkDownloadService::addFile($files, basename($record->xml_path), $content);
+                            }
+
+                            if (empty($files)) {
                                 Notification::make()
                                     ->title('Nessun XML disponibile')
                                     ->body('Nessuna delle fatture selezionate ha un XML disponibile per il download.')
@@ -472,62 +457,33 @@ class PassiveInvoiceResource extends Resource
                                 return;
                             }
 
-                            // Se c'è solo un XML, scaricalo direttamente
-                            if ($recordsWithXml->count() === 1) {
-                                $record = $recordsWithXml->first();
-                                return response()->download(
-                                    Storage::disk(config('filesystems.default'))->path($record->xml_path),
-                                    basename($record->xml_path)
-                                );
-                            }
+                            // Se c'è solo un XML, scaricalo direttamente; se ci sono più XML, crea un archivio ZIP
+                            $response = BulkDownloadService::response($files, 'Fatture_passive_XML');
 
-                            // Se ci sono più XML, crea un archivio ZIP
-                            $zipFileName = 'Fatture_PDF_' . now()->format('d-m-Y_His') . '.zip';
-                            $zipPath = storage_path('app/temp/' . $zipFileName);
-
-                            // Crea la directory temp se non esiste
-                            if (!file_exists(storage_path('app/temp'))) {
-                                mkdir(storage_path('app/temp'), 0755, true);
-                            }
-
-                            $zip = new \ZipArchive();
-
-                            if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
-                                foreach ($recordsWithXml as $record) {
-                                    $pdfPath = Storage::disk(config('filesystems.default'))->path($record->xml_path);
-
-                                    // Mantieni il nome originale del file
-                                    $fileName = basename($record->xml_path);
-
-                                    $zip->addFile($pdfPath, $fileName);
-                                }
-
-                                $zip->close();
-
-                                $skippedCount = $records->count() - $recordsWithXml->count();
-
-                                if ($skippedCount > 0) {
-                                    Notification::make()
-                                        ->title('Download completato con avvisi')
-                                        ->body("Scaricati {$recordsWithXml->count()} XML. {$skippedCount} fatture non avevano PDF disponibili.")
-                                        ->warning()
-                                        ->send();
-                                } else {
-                                    Notification::make()
-                                        ->title('Download completato')
-                                        ->body("Scaricati {$recordsWithXml->count()} XML.")
-                                        ->success()
-                                        ->send();
-                                }
-
-                                return response()->download($zipPath, $zipFileName)->deleteFileAfterSend(true);
-                            } else {
+                            if (! $response) {
                                 Notification::make()
                                     ->title('Errore')
                                     ->body('Impossibile creare l\'archivio ZIP.')
                                     ->danger()
                                     ->send();
+                                return;
                             }
+
+                            if (! empty($missing)) {
+                                Notification::make()
+                                    ->title('Download completato con avvisi')
+                                    ->body('Scaricati ' . count($files) . ' XML. Senza XML: ' . BulkDownloadService::numbersList($missing) . '.')
+                                    ->warning()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title('Download completato')
+                                    ->body('Scaricati ' . count($files) . ' XML.')
+                                    ->success()
+                                    ->send();
+                            }
+
+                            return $response;
                         }),
                     Tables\Actions\ExportBulkAction::make('xls')
                         ->label('Esporta in Excel')
@@ -601,6 +557,10 @@ class PassiveInvoiceResource extends Resource
         $supplier->fax = $data['fax'] ?? null;
         $supplier->email = $data['email'] ?? null;
         $supplier->pec = null;
+
+        $supplier->notify_expense = $data['notify_expense'] ?? false;
+        $supplier->auto_payment = $data['auto_payment'] ?? false;
+        $supplier->card_expiration_date = $supplier->auto_payment ? ($data['card_expiration_date'] ?? null) : null;
 
         $supplier->save();
 

@@ -126,67 +126,12 @@ class ViewNewInvoice extends ViewRecord
                             ->default('soft'),
                     ])
                     ->action(function (Invoice $record, $data) {
-                        $vats = $record->vatResume();                                           // Creazione array con dati riepiloghi IVA
-                        // dd($vats);
-                        $funds = $record->getFundBreakdown();                                   // Creazione array con dati casse previdenziali
-                        // dd($funds);
-                        if(count($funds) > 0)
-                            $vats = $record->updateResume($vats, $funds);                       // Aggiorna l'array con dati riepiloghi IVA con i dati delle casse previdenziali
-                        // dd($vats);
-                        $grouped = collect($vats)                                               // Raggruppamento dati riepilochi IVA in base a aliquota
-                            ->groupBy('%')
-                            ->where('auto', false)
-                            ->map(function ($items, $percent){
-                                return [
-                                    '%' => $percent,
-                                    'taxable' => $items->sum('taxable'),
-                                    'vat' => $items->sum('vat'),
-                                    'total' => $items->sum('total'),
-                                    'norm' => $items->first()['norm'],
-                                    'free' => $items->first()['free'],
-                                ];
-                            })
-                            ->values()
-                            ->toArray();
+                        // generazione PDF spostata in NewInvoiceResource::buildInvoicePdf (usata anche dal download massivo dei PDF)
+                        $pdf = NewInvoiceResource::buildInvoicePdf($record, $data['selection']);
 
-                        if($data['selection'] == "hard"){
-                            $pdf = Pdf::loadView('pdf.invoice', [
-                                'invoice' => $record,
-                                'vats' => $grouped,
-                                'funds' => $funds,
-                            ]);
-                        }
-                        else{
-                            $pdf = Pdf::loadView('pdf.invoice_alt', [
-                                'invoice' => $record,
-                                'vats' => $grouped,
-                                'funds' => $funds,
-                            ]);
-                        }
-
-                        $pdf->setPaper('A4', 'portrait');
-
-                        $pdf->setOptions(['margin-top' => 0]);
-
-                        $tipo = '';
-                        switch($record->docType->name){
-                            case 'TD00':
-                                $tipo = 'preavviso';
-                                break;
-                            case 'TD99':
-                                $tipo = 'quadratura';
-                                break;
-                            case 'TD01':
-                                $tipo = 'fattura';
-                                break;
-                            case 'TD04':
-                                $tipo = 'nota';
-                                break;
-                        }
-
-                        return response()->streamDownload(function () use ($pdf, $record) {
+                        return response()->streamDownload(function () use ($pdf) {
                             echo $pdf->output();
-                        }, $tipo . '-' . $record->printNumber() . '.pdf');
+                        }, NewInvoiceResource::invoicePdfFileName($record));
                     }),
                 Actions\Action::make('getStatus')
                     ->label('Aggiorna stato SDI')
@@ -295,16 +240,23 @@ class ViewNewInvoice extends ViewRecord
                     ->modalDescription('Vuoi creare una copia di questa fattura? La nuova fattura avrà un nuovo numero e una nuova data.')
                     ->modalSubmitActionLabel('Duplica')
                     ->form([
+                        Checkbox::make('update_years')
+                            ->label('Attualizza anno di bilancio e di competenza')
+                            ->helperText(NewInvoiceResource::DUPLICATE_HELP['update_years'])
+                            ->default(true),
                         Checkbox::make('duplicate_reference')
                             ->label('Duplica i riferimenti della fattura')
+                            ->helperText(NewInvoiceResource::DUPLICATE_HELP['duplicate_reference'])
                             ->live()
                             ->default(false),
                         Checkbox::make('duplicate_items')
                             ->label('Duplica anche le voci della fattura')
+                            ->helperText(NewInvoiceResource::DUPLICATE_HELP['duplicate_items'])
                             ->live()
                             ->default(true),
                         Checkbox::make('duplicate_amounts')
                             ->label('Duplica anche gli importi')
+                            ->helperText(NewInvoiceResource::DUPLICATE_HELP['duplicate_amounts'])
                             ->visible(fn (Get $get) => $get('duplicate_items'))
                             ->default(false),
                     ])
@@ -324,8 +276,7 @@ Log::info('Resetto parent_id');
 
                             $newInvoice->invoice_date = now()->format('Y-m-d');                             // imposto la data di oggi
 Log::info('Aggiornati numero, anno e data fattura');
-                            $newInvoice->budget_year = now()->year;                                         // imposto anno corrente
-                            $newInvoice->accrual_year = now()->year;                                        // imposto anno corrente
+                            $yearsForced = NewInvoiceResource::setDuplicateYears($newInvoice, (bool) $data['update_years']);   // anno corrente o anni della fattura originale
 Log::info('Reset anni bilancio e gestione');
                             if(!$data['duplicate_reference']){
                                 $newInvoice->invoice_reference = null;                                      // resetto i campi del riferimento (unici per fattura)
@@ -336,8 +287,13 @@ Log::info('Reset anni bilancio e gestione');
                                 $newInvoice->total_number = null;
                             }
 Log::info('Reset riferimenti');
-                            $newInvoice->description = static::generateDescriptionFromModel($newInvoice);   // creo la nuova descrizione
-                            $newInvoice->free_description = null;
+                            if ($data['duplicate_reference'] && filled($record->description)) {
+                                // con i riferimenti mantengo la descrizione originale (e le note interne), aggiornando solo il codice (abNN)
+                                $newInvoice->description = NewInvoiceResource::replaceBudgetYearCode($record->description, $newInvoice->budget_year);
+                            } else {
+                                $newInvoice->description = static::generateDescriptionFromModel($newInvoice);   // creo la nuova descrizione
+                                $newInvoice->free_description = null;
+                            }
 Log::info('Reset descrizione');
                             $newInvoice->payment_status = PaymentStatus::WAITING;                           // imposto lo stato pagamento a 'In attesa'
                             $newInvoice->last_payment_date = null;                                          // resetto la data dell'ultimo pagamento
@@ -368,8 +324,9 @@ Log::info("Id voce copiata: {$item->id}");
                                     $newItem = $item->replicate();
                                     $newItem->invoice_id = $newInvoice->id;
 
-                                    $newItem->start_date = $item->start_date ?? null;
-                                    $newItem->end_date = $item->start_date ?? null;
+                                    // le date del periodo della voce seguono l'opzione di duplicazione dei riferimenti
+                                    $newItem->start_date = $data['duplicate_reference'] ? $item->start_date : null;
+                                    $newItem->end_date = $data['duplicate_reference'] ? $item->end_date : null;
                                     $newItem->code = $item->code ?? null;
                                     $newItem->quantity = $data['duplicate_amounts'] ? $item->quantity : null;
                                     $newItem->measure_unit = $data['duplicate_amounts'] ? $item->measure_unit : null;
@@ -390,17 +347,20 @@ Log::info("Id voce copiata: {$item->id}");
 Log::info('Copia voci');
                             }
 
-                            DB::commit();
+                            // riepiloghi, ritenute, casse e totali vengono completati prima del commit:
+                            // in caso di errore la duplicazione viene annullata per intero (niente fatture salvate a metà)
                             $newInvoice->refresh();
                             $anyItem = $newInvoice->invoiceItems()->whereNotNull('invoice_element_id')->first();
                             if ($anyItem) {
                                 $anyItem->autoInsert();
                             }
                             $newInvoice->updateTotal();
+                            DB::commit();
 Log::info('Commit');
                             Notification::make()
                                 ->title('Fattura duplicata con successo')
-                                ->body('Nuova fattura creata con numero: ' . $newInvoice->getNewInvoiceNumber())
+                                ->body('Nuova fattura creata con numero: ' . $newInvoice->getNewInvoiceNumber()
+                                    . ($yearsForced ? '. ' . NewInvoiceResource::DUPLICATE_YEARS_FORCED_MESSAGE : ''))
                                 ->success()
                                 ->send();
 Log::info('Notifica');
@@ -408,6 +368,9 @@ Log::info('Notifica');
                             return redirect($this->getResource()::getUrl('view', ['record' => $newInvoice]));
 
                         } catch (\Exception $e) {
+                            if (DB::transactionLevel() > 0) {
+                                DB::rollBack();                                                             // annullo la duplicazione: nessuna fattura salvata a metà
+                            }
                             Notification::make()
                                 ->title('Errore nella duplicazione')
                                 ->body('Si è verificato un errore: ' . $e->getMessage())
@@ -429,6 +392,7 @@ Log::info('Notifica');
                     ->form([
                         Select::make('reversal_group_type')
                             ->label('Tipo annullamento')
+                            ->helperText("Totale: la nota storna l'intera fattura. Parziale: la nota storna solo una parte della fattura e, dopo la creazione, vanno corretti a mano gli importi delle voci. In entrambi i casi la nota viene creata con tutte le voci e gli importi della fattura; il tipo scelto viene riportato nella descrizione (\"a storno totale/parziale\") e determina le motivazioni disponibili.")
                             ->required()
                             ->live()
                             ->options(
@@ -439,6 +403,7 @@ Log::info('Notifica');
                             ->preload(),
                         Select::make('reversal_motivation_type_id')
                             ->label('Motivazione emissione nota di credito')
+                            ->helperText("Viene riportata nella descrizione della nota (\"per ...\"). L'elenco mostra le motivazioni previste per il tipo di annullamento scelto e quelle valide per entrambi i tipi: scegliere prima il tipo di annullamento.")
                             ->required()
                             ->live()
                             ->options(function (Get $get) {
@@ -528,6 +493,9 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                             return redirect($this->getResource()::getUrl('view', ['record' => $newInvoice]));
 
                         } catch (\Exception $e) {
+                            if (DB::transactionLevel() > 0) {
+                                DB::rollBack();                                                             // annullo la creazione: nessuna nota di credito salvata a metà
+                            }
                             Notification::make()
                                 ->title('Errore nella creazione della nota di credito')
                                 ->body('Si è verificato un errore: ' . $e->getMessage())
@@ -556,9 +524,9 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                             $record->invoice_date = today();
                             $record->sdi_status = SdiStatus::DA_INVIARE;
 
-                            DB::commit();
-
                             $record->save();                                                        // salvo la fattura (il boot method genererà automaticamente invoice_uid)
+                                                                                                    // (prima del commit, così in caso di errore la conversione viene annullata)
+                            DB::commit();
 
                             Notification::make()
                                 ->title('Fattura convertita con successo')
@@ -570,8 +538,12 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                             return redirect($this->getResource()::getUrl('edit', ['record' => $record]));
 
                         } catch (\Exception $e) {
+                            if (DB::transactionLevel() > 0) {
+                                DB::rollBack();                                                     // annullo la conversione: il preavviso resta invariato
+                            }
+                            $record->refresh();                                                     // ripristino i dati del preavviso modificati in memoria
                             Notification::make()
-                                ->title('Errore nella duplicazione')
+                                ->title('Errore nella conversione in fattura')
                                 ->body('Si è verificato un errore: ' . $e->getMessage())
                                 ->danger()
                                 ->send();

@@ -139,15 +139,18 @@
                     $residue = $invoice?->getResidue() ?? 0;
                 @endphp
                 <tr class="record-start">
-                    <td colspan="2"><strong>{{ $invoice?->number }} ({{ $invoice?->doc_type }})</strong></td>
-                    <td colspan="3">{{ $invoice?->supplier?->denomination }}</td>
+                    {{-- senza fattura: pagamento anticipato --}}
+                    <td colspan="2"><strong>{{ $invoice ? $invoice->number . ' (' . $invoice->doc_type . ')' : 'Pagamento anticipato' }}</strong></td>
+                    {{-- <td colspan="3">{{ $invoice?->supplier?->denomination }}</td> --}}
+                    <td colspan="3">{{ $payment->supplier?->denomination ?? $invoice?->supplier?->denomination }}</td>
                 </tr>
                 <tr class="record-detail">
                     <td>{{ $invoice?->invoice_date ? \Carbon\Carbon::parse($invoice->invoice_date)->format('d/m/Y') : '' }}</td>
-                    <td>{{ $euroFormat($notes) }}</td>
+                    {{-- note e residuo solo se c'è la fattura (non nei pagamenti anticipati) --}}
+                    <td>{{ $invoice ? $euroFormat($notes) : '—' }}</td>
                     <td>{{ $euroFormat($payment->amount) }}</td>
                     <td>{{ $payment->payment_date ? \Carbon\Carbon::parse($payment->payment_date)->format('d/m/Y') : '' }}</td>
-                    <td>{{ $euroFormat($residue) }}</td>
+                    <td>{{ $invoice ? $euroFormat($residue) : '—' }}</td>
                 </tr>
                 <tr class="record-detail">
                     <td colspan="5"><strong>Note:</strong> {{ $payment->note }}</td>

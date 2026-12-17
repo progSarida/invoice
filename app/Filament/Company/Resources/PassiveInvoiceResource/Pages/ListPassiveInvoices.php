@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources\PassiveInvoiceResource\Pages;
 
+use App\Services\InvoiceListPdfService;
 use App\Filament\Company\Resources\PassiveInvoiceResource;
 use App\Filament\Exports\PassiveInvoiceExporter;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -49,31 +50,8 @@ class ListPassiveInvoices extends ListRecords
                     $filters = $livewire->tableFilters ?? []; // recupero i filtri
                     $search = $livewire->tableSearch ?? null; // recupero la ricerca
 
-                    $fileName = 'Fatture_' . Carbon::today()->format('d-m-Y') . '.pdf';
-
-                    Notification::make()
-                        ->title('Stampa avviata')
-                        ->success()
-                        ->send();
-
-                    return response()
-                        ->streamDownload(function () use ($records, $search, $filters) {
-                            $pdf = Pdf::loadHTML(
-                                Blade::render('pdf.passive_invoices', [
-                                    'invoices' => $records,
-                                    'search' => $search,
-                                    'filters' => $filters,
-                                ])
-                            )
-                            ->setPaper('A4', 'landscape')
-                            ->setOptions([
-                                'isHtml5ParserEnabled' => true, // Abilita parser HTML5 per CSS avanzato
-                                'isPhpEnabled' => true, // Abilita PHP nel template
-                                'isFontSubsettingEnabled' => true, // Ottimizza i font
-                            ]);
-
-                            echo $pdf->stream();
-                        }, $fileName);
+                    // generazione spostata in InvoiceListPdfService (oltre le 500 fatture la stampa viene generata in background)
+                    return InvoiceListPdfService::download('passive', $records, $filters, $search);
                 })
                 ->keyBindings(['alt+s']),
             ExportAction::make('esporta')

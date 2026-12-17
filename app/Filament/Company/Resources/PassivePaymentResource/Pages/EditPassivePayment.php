@@ -3,8 +3,11 @@
 namespace App\Filament\Company\Resources\PassivePaymentResource\Pages;
 
 use App\Filament\Company\Resources\PassivePaymentResource;
+use App\Models\PassiveInvoice;
 use App\Models\PassivePayment;
+use App\Models\PiValidation;
 use Filament\Actions;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Auth;
 
@@ -54,6 +57,39 @@ class EditPassivePayment extends EditRecord
             // Actions\DeleteAction::make()
             //     ->visible(fn (): bool => Auth::user()->isManager()),
         ];
+    }
+
+    /**
+     * Fattura a cui era collegato il pagamento prima del salvataggio
+     */
+    protected ?int $previousInvoiceId = null;
+
+    protected function beforeSave(): void
+    {
+        $this->previousInvoiceId = $this->record->passive_invoice_id;
+    }
+
+    /**
+     * Se il pagamento è stato tolto dalla fattura (pagamento in assenza di fattura o spostato su
+     * un'altra fattura) e alla fattura non restano pagamenti, la validazione 'Pagamento anticipato'
+     * messa in automatico al collegamento torna 'Da validare', come con "Scollega" nel relation manager.
+     */
+    protected function afterSave(): void
+    {
+        if (!$this->previousInvoiceId || $this->previousInvoiceId == $this->record->passive_invoice_id) {
+            return;
+        }
+
+        $invoice = PassiveInvoice::find($this->previousInvoiceId);
+        if ($invoice && $invoice->passivePayments()->doesntExist() && $invoice->piValidation?->name === PiValidation::ADVANCE_PAYMENT) {
+            $invoice->update(['pi_validation_id' => null]);
+
+            Notification::make()
+                ->title('Fattura tornata "Da validare"')
+                ->body("La fattura {$invoice->number} non ha più pagamenti ed era stata validata in automatico come pagamento anticipato.")
+                ->warning()
+                ->send();
+        }
     }
 
     protected function getFormActions(): array

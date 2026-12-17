@@ -69,10 +69,19 @@
     </style>
 </head>
 <body>
+    @php
+        // nella stampa in background a blocchi titolo e filtri compaiono solo nel primo blocco e il numero di pagina viene aggiunto all'unione dei blocchi
+        $showHeader = $showHeader ?? true;
+        $showPageNumber = $showPageNumber ?? true;
+    @endphp
+    @if($showPageNumber)
     <div class="page-number"></div>
+    @endif
+    @if($showHeader)
     <h2 style="text-align: center; text-decoration: underline;">Elenco Fatture Passive</h2>
+    @endif
 
-    @if(!empty($filters))
+    @if($showHeader && !empty($filters))
         <div style="margin-bottom: 15px;">
             <strong>Filtri applicati:</strong>
             <ul style="margin-top: 5px;">
@@ -115,6 +124,8 @@
         </div>
     @endif
 
+    {{-- le fatture sono divise in più tabelle da 100 righe: con un'unica tabella DomPDF esaurisce la memoria quando le fatture sono molte --}}
+    @foreach($invoices->chunk(100) as $chunk)
     <table>
         <thead>
             {{-- Riga Header 1 --}}
@@ -133,7 +144,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($invoices as $invoice)
+            @foreach($chunk as $invoice)
                 {{-- Riga 1 Dati --}}
                 <tr>
                     <td colspan="7"><strong>{{ $invoice->docType?->description ?? 'N/D' }}</strong></td>
@@ -159,5 +170,6 @@
             @endforeach
         </tbody>
     </table>
+    @endforeach
 </body>
 </html>
