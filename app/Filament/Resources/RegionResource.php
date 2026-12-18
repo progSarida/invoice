@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Resources\RegionResource\Pages;
 use App\Filament\Resources\RegionResource\RelationManagers;
 use App\Models\Region;
@@ -41,7 +42,7 @@ class RegionResource extends Resource
                 // Tables\Columns\TextColumn::make('id')->label('Id')
                 //     ->searchable()
                 //     ->sortable(),
-                Tables\Columns\TextColumn::make('name')->label('🔍 Regione')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Regione'))
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')

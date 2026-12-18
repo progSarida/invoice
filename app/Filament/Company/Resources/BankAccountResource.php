@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Company\Resources\BankAccountResource\Pages;
 use App\Filament\Company\Resources\BankAccountResource\RelationManagers;
 use App\Models\BankAccount;
@@ -97,19 +98,19 @@ class BankAccountResource extends Resource
             ->defaultSort('position', 'asc')
             ->columns([
                 Tables\Columns\TextColumn::make('position')
-                    ->label('🔍 Posizione')
+                    ->label(SearchLabel::make('Posizione'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('name')
-                    ->label('🔍 Denominazione')
+                    ->label(SearchLabel::make('Denominazione'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('holder')
-                    ->label('🔍 Intestatario')
+                    ->label(SearchLabel::make('Intestatario'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('iban')
-                    ->label('🔍 IBAN')
+                    ->label(SearchLabel::make('IBAN'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('number')
-                    ->label('🔍 N. conto')
+                    ->label(SearchLabel::make('N. conto'))
                     ->searchable(),
                 // Tables\Columns\TextColumn::make('bic')
                 //     ->label('BIC')

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Exports;
 
+use App\Filament\Exports\Contracts\HasXlsxColumnTypes;
+use App\Filament\Exports\Enums\XlsxColumnType;
 use App\Models\BankAccount;
 use App\Models\Invoice;
 use Filament\Actions\Exports\ExportColumn;
@@ -9,9 +11,28 @@ use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 use Livewire\Component;
 
-class NewInvoiceExporter extends Exporter
+class NewInvoiceExporter extends Exporter implements HasXlsxColumnTypes
 {
     protected static ?string $model = Invoice::class;
+
+    // Colonne esportate in XLSX come numeri/date veri di Excel (Ticket 266)
+    public static function getXlsxColumnTypes(): array
+    {
+        return [
+            'item_*_amount' => XlsxColumnType::Money,
+            'item_*_total' => XlsxColumnType::Money,
+            'total' => XlsxColumnType::Money,
+            'receive' => XlsxColumnType::Money,
+            'total_payment' => XlsxColumnType::Money,
+            'total_notes' => XlsxColumnType::Money,
+            'residue' => XlsxColumnType::Money,
+            'invoice_date' => XlsxColumnType::Date,
+            'last_payment_date' => XlsxColumnType::Date,
+            'sdi_date' => XlsxColumnType::Date,
+            'created_at' => XlsxColumnType::DateTime,
+            'updated_at' => XlsxColumnType::DateTime,
+        ];
+    }
 
     public function getCachedColumns(): array
     {

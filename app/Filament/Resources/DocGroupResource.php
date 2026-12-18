@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Resources\DocGroupResource\Pages;
 use App\Filament\Resources\DocGroupResource\RelationManagers;
 use App\Models\DocGroup;
@@ -43,9 +44,9 @@ class DocGroupResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('id')
                     ->label('#'),
-                Tables\Columns\TextColumn::make('name')->label('🔍 Nome')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Nome'))
                     ->searchable(),
-                Tables\Columns\TextColumn::make('description')->label('🔍 Descrizione')
+                Tables\Columns\TextColumn::make('description')->label(SearchLabel::make('Descrizione'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()

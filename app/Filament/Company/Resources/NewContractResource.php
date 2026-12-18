@@ -1,6 +1,7 @@
 <?php
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\ClientType;
 use App\Enums\InvoicingCicle;
 use App\Enums\ReinvoiceType;
@@ -448,7 +449,7 @@ class NewContractResource extends Resource
                     ->label('Cliente')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('tax_types')
-                    ->label('🔍 Entrate')
+                    ->label(SearchLabel::make('Entrate'))
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'CDS' => 'info',

@@ -17,6 +17,7 @@ use Filament\Actions\ExportAction;
 use Filament\Support\Enums\MaxWidth;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Cache;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use App\Filament\Exports\NewInvoiceExporter;
@@ -38,6 +39,8 @@ use Illuminate\Support\Facades\Log;
 class ListNewInvoices extends ListRecords
 {
     protected static string $resource = NewInvoiceResource::class;
+
+    protected ?bool $blockingInvoices = null;                                                   // esito del controllo blocchi, calcolato una volta per richiesta [Ticket 283]
 
     /**
      * Il numero di righe per pagina non viene mantenuto in sessione:
@@ -66,22 +69,34 @@ class ListNewInvoices extends ListRecords
     {
         parent::mount();
 
+        // Avvisi bloccanti: segnalati a ogni ingresso nella pagina (non più a ogni richiesta della tabella) [Ticket 283]
+        $this->refusedHide();                                                                                                   // fatture rifiutate
+        $this->discardedHide();                                                                                                 // fatture scartate
+        $this->lateHide();                                                                                                      // fatture non inviate
+        $this->silentHide();                                                                                                    // fatture senza esito
+
+        // Avvisi informativi: al massimo una volta per turno di lavoro per ogni utente; negli altri ingressi
+        // del turno non si esegue nemmeno il calcolo dei contratti, che è pesante [Ticket 283]
+        if (! $this->shouldShowInformativeAlerts()) { return; }
+
+        $this->creditNoteAlerts();                                                                                              // note di credito da emettere per le fatture con rifiuto emesso
+
         // Recupero i dati
         $activeContracts = $this->getActiveContractsData();                                                                     // recupero contratti attivi con dati ultima fattura
 
         $invoicingContracts = $this->getInvoicingContracts($activeContracts);                                                   // recupero i contratti da fatturare
 
-        $this->forgetStaleNotifications('to_invoice_', $invoicingContracts['to_invoice']                                        // dimentico i contratti non più da fatturare
-            ->map(fn ($contract) => 'to_invoice_' . $contract->id)->all());
+        // $this->forgetStaleNotifications('to_invoice_', $invoicingContracts['to_invoice']                                     // dimentico i contratti non più da fatturare
+        //     ->map(fn ($contract) => 'to_invoice_' . $contract->id)->all());
 
-        $this->forgetStaleNotifications('to_partial_', $invoicingContracts['partial']                                           // dimentico gli storni non più parziali
-            ->map(fn ($partial) => 'to_partial_' . $partial->id)->all());
+        // $this->forgetStaleNotifications('to_partial_', $invoicingContracts['partial']                                        // dimentico gli storni non più parziali
+        //     ->map(fn ($partial) => 'to_partial_' . $partial->id)->all());
 
         // Eseguo il ciclo una sola volta all'accesso alla pagina
         foreach ($invoicingContracts['to_invoice'] as $contract) {
             Log::info("Contratto da fatturare: {$contract->id}");
 
-            if (! $this->shouldNotify('to_invoice_' . $contract->id)) { continue; }                                             // già segnalato in questa sessione
+            // if (! $this->shouldNotify('to_invoice_' . $contract->id)) { continue; }                                          // già segnalato in questa sessione (sostituito dal controllo per turno) [Ticket 283]
 
             $notification = Notification::make('to_invoice_' . $contract->id)
                 ->title('Il contratto con ' . $contract->client->denomination . ' (' . implode('-', $contract->tax_types) . ' - ' . $contract->cig_code . ') ' . 'deve essere fatturato')
@@ -94,7 +109,7 @@ class ListNewInvoices extends ListRecords
         }
 
         foreach($invoicingContracts['partial'] as $partial) {
-            if (! $this->shouldNotify('to_partial_' . $partial->id)) { continue; }                                              // già segnalato in questa sessione
+            // if (! $this->shouldNotify('to_partial_' . $partial->id)) { continue; }                                           // già segnalato in questa sessione (sostituito dal controllo per turno) [Ticket 283]
 
             $notification = Notification::make('to_partial_' . $partial->id)
                 ->title('Il contratto con ' . $partial->client->denomination . ' (' . implode('-', $partial->tax_types) . ' - ' . $partial->cig_code . ') ' . 'ha una fattura parzialmente stornata')
@@ -112,14 +127,15 @@ class ListNewInvoices extends ListRecords
         return [
             Actions\CreateAction::make()
                 // ->keyBindings(['alt+n'])
-                ->hidden(function () {
-                    $refusedHide = $this->refusedHide();                                                                        // controllo fatture rifiutate
-                    $discardedHide = $this->discardedHide();                                                                    // controllo fatture scartate
-                    $lateHide = $this->lateHide();                                                                              // controllo fatture non inviate
-                    $silentHide = $this->silentHide();                                                                          // controllo fatture senza esito
+                // ->hidden(function () {
+                //     $refusedHide = $this->refusedHide();                                                                     // controllo fatture rifiutate
+                //     $discardedHide = $this->discardedHide();                                                                 // controllo fatture scartate
+                //     $lateHide = $this->lateHide();                                                                           // controllo fatture non inviate
+                //     $silentHide = $this->silentHide();                                                                       // controllo fatture senza esito
 
-                    return ($refusedHide || $discardedHide || $lateHide || $silentHide);
-                }),
+                //     return ($refusedHide || $discardedHide || $lateHide || $silentHide);
+                // }),
+                ->hidden(fn () => $this->hasBlockingInvoices()),                                                                // solo controllo, gli avvisi sono inviati in mount [Ticket 283]
             // \App\Filament\Company\Resources\NewInvoiceResource\Actions\CorrezioneEsigibilitaIvaAction::make(),     // TEMPORANEA: da eliminare a correzione eseguita - ABILITARE dopo l'ok della commercialista
             // \App\Filament\Company\Resources\NewInvoiceResource\Actions\CorrezioneEsigibilitaIvaAction::makeCorrectInvoice(),     // TEMPORANEA: da eliminare a correzione eseguita - ABILITARE dopo l'ok della commercialista
             Actions\Action::make('stampa')
@@ -664,7 +680,7 @@ class ListNewInvoices extends ListRecords
     {
         $refusedHide = false;
         $refused = Invoice::where('flow', 'out')->where('sdi_status', 'rifiutata');
-        $refusedE = Invoice::where('flow', 'out')->where('sdi_status', 'rifiuto_emesso');
+        // $refusedE = Invoice::where('flow', 'out')->where('sdi_status', 'rifiuto_emesso');      // spostato in creditNoteAlerts() [Ticket 283]
 
         if ($refused->count() > 0) {
             Notification::make('refused_status')
@@ -676,17 +692,26 @@ class ListNewInvoices extends ListRecords
             return true;
         }
 
+        // avvisi delle note di credito da emettere spostati in creditNoteAlerts(): sono informativi [Ticket 283]
+
+        return false;
+    }
+
+    private function creditNoteAlerts(): void                                                   // avvisi informativi: note di credito da emettere per le fatture con rifiuto emesso [Ticket 283]
+    {
+        $refusedE = Invoice::where('flow', 'out')->where('sdi_status', 'rifiuto_emesso');
+
         if ($refusedE->count() > 0) {                                                           // link fatture rifiutate
-            $refused = false;
+            // $refused = false;
 
             $pending = $refusedE->get()                                                             // rifiuti ancora senza nota di credito collegata
                 ->reject(fn ($el) => Invoice::where('parent_id', $el->id)->exists());
 
-            $this->forgetStaleNotifications('refused_credit_note_', $pending                        // dimentico quelli ormai gestiti
-                ->map(fn ($el) => 'refused_credit_note_' . $el->id)->all());
+            // $this->forgetStaleNotifications('refused_credit_note_', $pending                     // dimentico quelli ormai gestiti
+            //     ->map(fn ($el) => 'refused_credit_note_' . $el->id)->all());
 
             foreach ($pending as $el) {
-                if (! $this->shouldNotify('refused_credit_note_' . $el->id)) { continue; }           // già segnalato in questa sessione
+                // if (! $this->shouldNotify('refused_credit_note_' . $el->id)) { continue; }        // già segnalato in questa sessione (sostituito dal controllo per turno) [Ticket 283]
 
                 $notification = Notification::make('refused_credit_note_' . $el->id)
                     ->title('Emettere la nota di credito per la fattura ' . str_pad($el->number, 3, '0', STR_PAD_LEFT) . "/" . $el->sectional->description . "/" . $el->year)
@@ -703,10 +728,8 @@ class ListNewInvoices extends ListRecords
                 $this->sendAlert($notification);                                                    // a video e nella campanella
                 // $refused = true;
             }
-            if ($refused) return $refused;
+            // if ($refused) return $refused;                                                       // avviso informativo: non blocca l'inserimento [Ticket 283]
         }
-
-        return false;
     }
 
     private function discardedHide()                                                            // controllo fatture scartate
@@ -809,7 +832,54 @@ class ListNewInvoices extends ListRecords
         $notification->send();                                                                  // popup a video
     }
 
-    private function notifiedSessionKey(): string                                               // chiave di sessione degli avvisi già mostrati, distinta per utente
+    /**
+     * Vero se c'è almeno una situazione che blocca l'inserimento di nuove fatture. Solo conteggi veloci,
+     * senza avvisi (inviati una volta in mount); calcolato una sola volta per richiesta [Ticket 283]
+     */
+    private function hasBlockingInvoices(): bool
+    {
+        if ($this->blockingInvoices !== null) { return $this->blockingInvoices; }
+
+        $forewarningId = DocType::where('description', 'Preavviso di fattura')->first()?->id;
+
+        return $this->blockingInvoices =
+            Invoice::where('flow', 'out')->where('sdi_status', 'rifiutata')->exists()                                        // fatture rifiutate
+            || Invoice::where('flow', 'out')->where('sdi_status', 'scartata')->exists()                                      // fatture scartate
+            || Invoice::where('doc_type_id', '!=', $forewarningId)                                                           // fatture da inviare da almeno 2 giorni
+                ->where('flow', 'out')
+                ->where('sdi_status', 'da_inviare')
+                ->where('invoice_date', '<', Carbon::now()->subDays(2))
+                ->exists()
+            || Invoice::where('flow', 'out')                                                                                 // fatture senza esito da oltre 3 giorni
+                ->whereIn('sdi_status', ['inviata', 'trasmessa_sdi', 'generata'])
+                ->where('sdi_date', '<', Carbon::now()->subDays(3))
+                ->exists();
+    }
+
+    /**
+     * Vero se in questo turno di lavoro l'utente non ha ancora visto gli avvisi informativi: lo registra in
+     * cache (non in sessione, così vale anche dopo logout/login) e quindi nel resto del turno non ricompaiono.
+     * Turni: mattina 01:00-13:30, pomeriggio 13:30-01:00 del giorno dopo [Ticket 283]
+     */
+    private function shouldShowInformativeAlerts(): bool
+    {
+        $now = now();
+        $time = $now->format('H:i');
+
+        if ($time < '01:00') {
+            $shift = $now->copy()->subDay()->format('Y-m-d') . '_pomeriggio';                                                // dopo mezzanotte: ancora il turno pomeridiano del giorno prima
+        } elseif ($time < '13:30') {
+            $shift = $now->format('Y-m-d') . '_mattina';
+        } else {
+            $shift = $now->format('Y-m-d') . '_pomeriggio';
+        }
+
+        $key = 'informative_alerts_' . Filament::getTenant()?->id . '_' . Auth::id() . '_' . $shift;                        // distinto per azienda, utente e turno
+
+        return Cache::add($key, true, $now->copy()->addDay());                                                              // false se la chiave esiste già (avvisi già mostrati nel turno)
+    }
+
+    private function notifiedSessionKey(): string                                              // chiave di sessione degli avvisi già mostrati, distinta per utente
     {
         return 'notified_alerts_' . Auth::id();
     }

@@ -1,6 +1,7 @@
 <?php
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\BailType;
 use App\Enums\TaxType;
 use App\Filament\Company\Resources\BailResource\Pages;
@@ -691,15 +692,15 @@ class BailResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('client.denomination')
-                    ->label('🔍 Cliente')
+                    ->label(SearchLabel::make('Cliente'))
                     ->sortable()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('cig_code')
-                    ->label('🔍 CIG')
+                    ->label(SearchLabel::make('CIG'))
                     ->searchable()
                     ->formatStateUsing(fn ($state) => $state ?? 'N/A'),
                 Tables\Columns\TextColumn::make('tax_types') // MODIFICA: Rinominato da 'tax_type' a 'tax_types'
-                    ->label('🔍 Tipo Entrata')
+                    ->label(SearchLabel::make('Tipo Entrata'))
                     ->badge() // MODIFICA: Aggiunto per visualizzare come badge
                     ->color(fn (string $state): string => match ($state) { // MODIFICA: Aggiunto colori personalizzati
                         'CDS' => 'info',
@@ -724,11 +725,11 @@ class BailResource extends Resource
                     ->label('Tipo')
                     ->formatStateUsing(fn ($state) => $state?->getLabel() ?? 'N/A'),
                 Tables\Columns\TextColumn::make('bill_number')
-                    ->label('🔍 Numero Polizza')
+                    ->label(SearchLabel::make('Numero Polizza'))
                     ->searchable()
                     ->formatStateUsing(fn ($state) => $state ?? 'N/A'),
                 Tables\Columns\TextColumn::make('lastDetail.premium')
-                    ->label('🔍 Premio')
+                    ->label(SearchLabel::make('Premio'))
                     ->searchable()
                     ->money('EUR', true, 'it_IT'),
                 Tables\Columns\TextColumn::make('lastDetail.bill_deadline')

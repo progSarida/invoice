@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use Filament\Forms;
 use App\Models\City;
 use Filament\Tables;
@@ -537,7 +538,7 @@ class CompanyResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')->label('🔍 Nome')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Nome'))
                     ->searchable(),
                 // Tables\Columns\TextColumn::make('vat_number')->label('Partita Iva')
                 //     ->searchable(),

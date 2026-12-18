@@ -1,13 +1,28 @@
 <?php
 namespace App\Filament\Exports;
+use App\Filament\Exports\Contracts\HasXlsxColumnTypes;
+use App\Filament\Exports\Enums\XlsxColumnType;
 use App\Models\NewContract;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 
-class NewContractExporter extends Exporter
+class NewContractExporter extends Exporter implements HasXlsxColumnTypes
 {
     protected static ?string $model = NewContract::class;
+
+    // Colonne esportate in XLSX come numeri/date veri di Excel (Ticket 266)
+    public static function getXlsxColumnTypes(): array
+    {
+        return [
+            'amount' => XlsxColumnType::Money,
+            'start_validity_date' => XlsxColumnType::Date,
+            'end_validity_date' => XlsxColumnType::Date,
+            'latest_contract_detail_date' => XlsxColumnType::Date,
+            'created_at' => XlsxColumnType::DateTime,
+            'updated_at' => XlsxColumnType::DateTime,
+        ];
+    }
 
     public static function getColumns(): array
     {

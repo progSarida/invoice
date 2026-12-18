@@ -61,6 +61,11 @@ class ContractDetail extends Model
                     $detail->contract->update($updateData);
                 }
 
+                if (blank($detail->contract_attachment_path)) {                         // senza file non registro l'allegato [Ticket 309]
+                    Attachment::where('attachment_type', 'contract')->where('element_id', $detail->id)->delete();   // e tolgo quello eventualmente rimasto se il file è stato rimosso
+                    return;
+                }
+
                 $filename = basename($detail->contract_attachment_path) ?: 'unknown';
 
                 $dataA = [

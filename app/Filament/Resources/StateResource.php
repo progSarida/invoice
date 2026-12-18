@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Resources\StateResource\Pages;
 use App\Filament\Resources\StateResource\RelationManagers;
 use App\Models\State;
@@ -78,39 +79,39 @@ class StateResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')->label('🔍 Stato')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Stato'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('alpha2')->label('🔍 Codice Alpha-2')
+                Tables\Columns\TextColumn::make('alpha2')->label(SearchLabel::make('Codice Alpha-2'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('alpha3')->label('🔍 Codice Alpha-3')
+                Tables\Columns\TextColumn::make('alpha3')->label(SearchLabel::make('Codice Alpha-3'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('country_code')->label('🔍 Codice Stato')
+                Tables\Columns\TextColumn::make('country_code')->label(SearchLabel::make('Codice Stato'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('iso_3166_2')->label('🔍 Codice ISO 3166-2')
+                Tables\Columns\TextColumn::make('iso_3166_2')->label(SearchLabel::make('Codice ISO 3166-2'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('region')->label('🔍 Regione')
+                Tables\Columns\TextColumn::make('region')->label(SearchLabel::make('Regione'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('sub_region')->label('🔍 Sub-Regione')
+                Tables\Columns\TextColumn::make('sub_region')->label(SearchLabel::make('Sub-Regione'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('intermediate_region')->label('🔍 Regione intermedia')
+                Tables\Columns\TextColumn::make('intermediate_region')->label(SearchLabel::make('Regione intermedia'))
                     ->searchable()
                     ->sortable(),
-                    Tables\Columns\TextColumn::make('region_code')->label('🔍 Codice Regione')
+                    Tables\Columns\TextColumn::make('region_code')->label(SearchLabel::make('Codice Regione'))
                     ->searchable()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('sub_region_code')->label('🔍 Codice Sub-Regione')
+                Tables\Columns\TextColumn::make('sub_region_code')->label(SearchLabel::make('Codice Sub-Regione'))
                     ->searchable()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('intermediate_region_code')->label('🔍 Codice Regione intermedia')
+                Tables\Columns\TextColumn::make('intermediate_region_code')->label(SearchLabel::make('Codice Regione intermedia'))
                     ->searchable()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

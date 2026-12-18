@@ -3,14 +3,30 @@
 namespace App\Filament\Exports;
 
 use App\Enums\PaymentType;
+use App\Filament\Exports\Contracts\HasXlsxColumnTypes;
+use App\Filament\Exports\Enums\XlsxColumnType;
 use App\Models\PassiveInvoice;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 
-class PassiveInvoiceExporter extends Exporter
+class PassiveInvoiceExporter extends Exporter implements HasXlsxColumnTypes
 {
     protected static ?string $model = PassiveInvoice::class;
+
+    // Colonne esportate in XLSX come numeri/date veri di Excel (Ticket 266)
+    public static function getXlsxColumnTypes(): array
+    {
+        return [
+            'total' => XlsxColumnType::Money,
+            'total_payment' => XlsxColumnType::Money,
+            'invoice_date' => XlsxColumnType::Date,
+            'payment_deadline' => XlsxColumnType::Date,
+            'last_payment_date' => XlsxColumnType::Date,
+            'created_at' => XlsxColumnType::DateTime,
+            'updated_at' => XlsxColumnType::DateTime,
+        ];
+    }
 
     public static function getColumns(): array
     {

@@ -17,6 +17,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(LogoutResponse::class, SsoLogoutResponse::class);
+
+        // Export XLSX: importi e date come numeri/date veri di Excel invece che testo (Ticket 266)
+        $this->app->bind(\Filament\Actions\Exports\Jobs\CreateXlsxFile::class, \App\Filament\Exports\Jobs\CreateXlsxFile::class);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\ClientType;
 use App\Enums\PaymentType;
 use App\Enums\SdiStatus;
@@ -500,10 +501,10 @@ class NewActivePaymentsResource extends Resource
         return $table
             ->query(ActivePayments::newActivePayments())
             ->columns([
-                Tables\Columns\TextColumn::make('id')->label('🔍 Id')
+                Tables\Columns\TextColumn::make('id')->label(SearchLabel::make('Id'))
                     ->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('invoice_formatted')
-                    ->label('🔍 Fattura')
+                    ->label(SearchLabel::make('Fattura'))
                     ->getStateUsing(function ($record) {
                         $invoice = $record->invoice;
                         if (!$invoice) {
@@ -521,6 +522,9 @@ class NewActivePaymentsResource extends Resource
                         // $number = str_pad($invoice->number, 3, '0', STR_PAD_LEFT); // es: 007
                         // return "{$number}/{$invoice->section}/{$invoice->year}";
                     })
+                    ->description(fn ($record) => $record->invoice?->invoice_date
+                        ? 'del ' . Carbon::parse($record->invoice->invoice_date)->format('d/m/Y')
+                        : null)                                     // data della fattura sotto il numero [Ticket 280]
                     ->sortable()
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereHas('invoice', function (Builder $query) use ($search) {
@@ -536,7 +540,7 @@ class NewActivePaymentsResource extends Resource
                             ->orderBy('invoices.year', $direction)
                             ->orderBy('invoices.number', $direction);
                     }),
-                Tables\Columns\TextColumn::make('amount')->label('🔍 Importo')
+                Tables\Columns\TextColumn::make('amount')->label(SearchLabel::make('Importo'))
                     ->formatStateUsing(fn ($state) => number_format($state, 2, ',', '.') . ' €')
                     ->alignRight()
                     ->summarize([
@@ -545,7 +549,7 @@ class NewActivePaymentsResource extends Resource
                             ->money('EUR', true, 'it_IT'),
                     ])
                     ->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('client')->label('🔍 Cliente')
+                Tables\Columns\TextColumn::make('client')->label(SearchLabel::make('Cliente'))
                     // ->numeric()
                     ->sortable()
                     ->searchable(query: function (Builder $query, string $search): Builder {

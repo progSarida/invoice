@@ -3,6 +3,8 @@
 namespace App\Filament\Exports;
 
 use App\Enums\TaxType;
+use App\Filament\Exports\Contracts\HasXlsxColumnTypes;
+use App\Filament\Exports\Enums\XlsxColumnType;
 use App\Models\BankAccount;
 use App\Models\Invoice;
 use Filament\Actions\Exports\ExportColumn;
@@ -10,9 +12,26 @@ use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 use Illuminate\Support\Facades\Log;
 
-class NewInvoiceExporterSimple extends Exporter
+class NewInvoiceExporterSimple extends Exporter implements HasXlsxColumnTypes
 {
     protected static ?string $model = Invoice::class;
+
+    // Colonne esportate in XLSX come numeri/date veri di Excel (Ticket 266)
+    public static function getXlsxColumnTypes(): array
+    {
+        return [
+            'no_vat_total' => XlsxColumnType::Money,
+            'vat' => XlsxColumnType::Money,
+            'art_15' => XlsxColumnType::Money,
+            'stamp' => XlsxColumnType::Money,
+            'total' => XlsxColumnType::Money,
+            'total_notes' => XlsxColumnType::Money,
+            'receive' => XlsxColumnType::Money,
+            'total_payment' => XlsxColumnType::Money,
+            'residue' => XlsxColumnType::Money,
+            'invoice_date' => XlsxColumnType::Date,
+        ];
+    }
 
     public static function getColumns(): array
     {

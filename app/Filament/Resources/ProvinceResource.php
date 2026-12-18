@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Resources\ProvinceResource\Pages;
 use App\Filament\Resources\ProvinceResource\RelationManagers;
 use App\Models\Province;
@@ -55,12 +56,12 @@ class ProvinceResource extends Resource
                 // Tables\Columns\TextColumn::make('region_id')
                 //     ->numeric()
                 //     ->sortable(),
-                Tables\Columns\TextColumn::make('name')->label('🔍 Provincia')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Provincia'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('code')->label('🔍 Sigla')
+                Tables\Columns\TextColumn::make('code')->label(SearchLabel::make('Sigla'))
                     ->searchable(),
-                Tables\Columns\TextColumn::make('region.name')->label('🔍 Regione')
+                Tables\Columns\TextColumn::make('region.name')->label(SearchLabel::make('Regione'))
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\ReinvoiceType;
 use App\Filament\Company\Resources\PostalExpenseResource\Forms\Sections\AttachmentsSection;
 use App\Filament\Company\Resources\PostalExpenseResource\Forms\Sections\BaseInfoSection;
@@ -86,7 +87,7 @@ class PostalExpenseResource extends Resource
                     // ->badge()
                     ->label('Entrata'),
                 Tables\Columns\TextColumn::make('manage_year')
-                    ->label('🔍 Anno')
+                    ->label(SearchLabel::make('Anno'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('actType.name')
                     // ->badge()

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\MailProtocolType;
 use App\Filament\Resources\SenderResource\Pages;
 use App\Models\Sender;
@@ -74,10 +75,10 @@ class SenderResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('public_name')
-                    ->label('🔍 Nome')
+                    ->label(SearchLabel::make('Nome'))
                     ->searchable(),
                 TextColumn::make('address')
-                    ->label('🔍 Indirizzo')
+                    ->label(SearchLabel::make('Indirizzo'))
                     ->searchable(),
             ])
             ->filters([

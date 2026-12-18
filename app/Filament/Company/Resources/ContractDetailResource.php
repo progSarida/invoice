@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\ContractType;
 use App\Enums\TaxType;
 use App\Filament\Company\Resources\ContractDetailResource\Pages;
@@ -40,7 +41,7 @@ class ContractDetailResource extends Resource
         return $form
             ->columns(6)
             ->schema([
-                Forms\Components\Select::make('contract_type')->label('🔍 Tipo atto')
+                Forms\Components\Select::make('contract_type')->label(SearchLabel::make('Tipo atto'))
                     ->required()
                     ->live(onBlur: true)
                     ->options(ContractType::class)

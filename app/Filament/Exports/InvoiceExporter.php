@@ -2,14 +2,39 @@
 
 namespace App\Filament\Exports;
 
+use App\Filament\Exports\Contracts\HasXlsxColumnTypes;
+use App\Filament\Exports\Enums\XlsxColumnType;
 use App\Models\Invoice;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 
-class InvoiceExporter extends Exporter
+class InvoiceExporter extends Exporter implements HasXlsxColumnTypes
 {
     protected static ?string $model = Invoice::class;
+
+    // Colonne esportate in XLSX come numeri/date veri di Excel (Ticket 266)
+    public static function getXlsxColumnTypes(): array
+    {
+        return [
+            'vat' => XlsxColumnType::Money,
+            'importo' => XlsxColumnType::Money,
+            'spese' => XlsxColumnType::Money,
+            'rimborsi' => XlsxColumnType::Money,
+            'ordinario' => XlsxColumnType::Money,
+            'temporaneo' => XlsxColumnType::Money,
+            'affissioni' => XlsxColumnType::Money,
+            'bollo' => XlsxColumnType::Money,
+            'total' => XlsxColumnType::Money,
+            'no_vat_total' => XlsxColumnType::Money,
+            'total_payment' => XlsxColumnType::Money,
+            'invoice_date' => XlsxColumnType::Date,
+            'last_payment_date' => XlsxColumnType::Date,
+            'sdi_date' => XlsxColumnType::Date,
+            'created_at' => XlsxColumnType::DateTime,
+            'updated_at' => XlsxColumnType::DateTime,
+        ];
+    }
 
     public static function getColumns(): array
     {

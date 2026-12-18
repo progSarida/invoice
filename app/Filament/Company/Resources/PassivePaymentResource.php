@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\PaymentType;
 use App\Models\Supplier;
 use App\Services\CurrencyService;
@@ -357,18 +358,18 @@ class PassivePaymentResource extends Resource
         return $table
             ->defaultSort('payment_date', 'desc')
             ->columns([
-                Tables\Columns\TextColumn::make('id')->label('🔍 Id')
+                Tables\Columns\TextColumn::make('id')->label(SearchLabel::make('Id'))
                     ->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 // Tables\Columns\TextColumn::make('passiveInvoice.supplier.denomination')
                 Tables\Columns\TextColumn::make('supplier.denomination')                       // fornitore del pagamento: presente anche nei pagamenti anticipati
-                    ->label('🔍 Fornitore')
+                    ->label(SearchLabel::make('Fornitore'))
                     ->limit(45)
                     // ->tooltip(fn($record) => $record->passiveInvoice->supplier->denomination)
                     ->tooltip(fn($record) => $record->supplier?->denomination)
                     ->sortable()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('passiveInvoice.docType.description')
-                    ->label('🔍 Tipo documento')
+                    ->label(SearchLabel::make('Tipo documento'))
                     ->limit(45)
                     // ->tooltip(fn($record) => DocType::where('name', $record->passiveInvoice->doc_type)->first()->description)
                     ->tooltip(fn($record) => $record->passiveInvoice?->docType?->description)   // senza fattura (pagamento anticipato) non c'è tooltip
@@ -376,20 +377,24 @@ class PassivePaymentResource extends Resource
                     ->sortable()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('passiveInvoice.number')
-                    ->label('🔍 Fattura')
+                    ->label(SearchLabel::make('Fattura'))
                     ->getStateUsing(function ($record) {
                         $invoice = $record->passiveInvoice;
                         if (!$invoice) {
                             // return 'Nessuna fattura';
                             return null;                                                        // pagamento anticipato: mostra il placeholder
                         }
-                        return "{$invoice->number}/{$invoice->invoice_date?->format('d-m-Y')}";
+                        // return "{$invoice->number}/{$invoice->invoice_date?->format('d-m-Y')}";
+                        return $invoice->number;                                                // la data va nella descrizione sotto il numero [Ticket 280]
                     })
+                    ->description(fn ($record) => $record->passiveInvoice?->invoice_date
+                        ? 'del ' . Carbon::parse($record->passiveInvoice->invoice_date)->format('d/m/Y')
+                        : null)                                     // data della fattura sotto il numero [Ticket 280]
                     ->placeholder('Pagamento anticipato')
                     ->alignRight()
                     ->sortable()
                     ->searchable(),
-                Tables\Columns\TextColumn::make('amount')->label('🔍 Importo')
+                Tables\Columns\TextColumn::make('amount')->label(SearchLabel::make('Importo'))
                     ->formatStateUsing(fn ($state) => number_format($state, 2, ',', '.') . ' €')
                     ->sortable()
                     ->alignRight()
@@ -400,7 +405,7 @@ class PassivePaymentResource extends Resource
                     ])
                     ->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('payment_date')
-                    ->label('🔍 Data pag.')
+                    ->label(SearchLabel::make('Data pag.'))
                     ->getStateUsing(function ($record) {
                         return $record->payment_date
                             ? Carbon::parse($record->payment_date)->format('d/m/Y')
@@ -419,7 +424,7 @@ class PassivePaymentResource extends Resource
                     })
                     ->sortable(),
                 Tables\Columns\TextColumn::make('registration_date')
-                    ->label('🔍 Data reg.')
+                    ->label(SearchLabel::make('Data reg.'))
                     ->getStateUsing(function ($record) {
                         return $record->registration_date
                             ? Carbon::parse($record->registration_date)->format('d/m/Y')
@@ -439,7 +444,7 @@ class PassivePaymentResource extends Resource
                     })
                     ->sortable()->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('registrationUser.name')
-                    ->label('🔍 Registrato da')
+                    ->label(SearchLabel::make('Registrato da'))
                     ->getStateUsing(fn ($record) => optional($record->registrationUser)->name ?? 'Nessun utente')
                     ->sortable()
                     ->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),

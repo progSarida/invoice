@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Company\Resources\AgencyResource\Pages;
 use App\Filament\Company\Resources\AgencyResource\RelationManagers;
 use App\Models\Agency;
@@ -50,9 +51,9 @@ class AgencyResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')->label('🔍 Nome')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Nome'))
                     ->searchable(),
-                Tables\Columns\TextColumn::make('description')->label('🔍 Descrizione')
+                Tables\Columns\TextColumn::make('description')->label(SearchLabel::make('Descrizione'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()

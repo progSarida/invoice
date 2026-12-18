@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\ModelGroup;
 use App\Enums\ModelType;
 use App\Filament\Company\Resources\TemplateResource\Pages;
@@ -99,16 +100,16 @@ class TemplateResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('modelType.name')
-                    ->label('🔍 Tipo modello')
+                    ->label(SearchLabel::make('Tipo modello'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('modelSubType.name')
-                    ->label('🔍 Sottotipo modello')
+                    ->label(SearchLabel::make('Sottotipo modello'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('description')
-                    ->label('🔍 Descrizione')
+                    ->label(SearchLabel::make('Descrizione'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('filename')
-                    ->label('🔍 Nome file')
+                    ->label(SearchLabel::make('Nome file'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('upload_date')
                     ->label('Data caricamento')
@@ -116,7 +117,7 @@ class TemplateResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('path')
-                    ->label('🔍 Percorso')
+                    ->label(SearchLabel::make('Percorso'))
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 // Tables\Columns\IconColumn::make('current')

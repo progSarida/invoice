@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Resources\UserResource\Pages;
 use App\Filament\Resources\UserResource\RelationManagers;
 use App\Filament\Resources\UserResource\RelationManagers\RolesRelationManager;
@@ -64,9 +65,9 @@ class UserResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')->label('🔍 Nome')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Nome'))
                     ->searchable(),
-                Tables\Columns\TextColumn::make('email')->label('🔍 Email')
+                Tables\Columns\TextColumn::make('email')->label(SearchLabel::make('Email'))
                     ->searchable(),
                 // Tables\Columns\ToggleColumn::make('is_admin')
                 //     ->label('Admin')

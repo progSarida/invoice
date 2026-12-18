@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use Filament\Forms;
 use Filament\Tables;
 use App\Models\State;
@@ -244,37 +245,37 @@ class ClientResource extends Resource
         return $table
             ->defaultSort('denomination', 'asc')
             ->columns([
-                Tables\Columns\TextColumn::make('subtype')->label('🔍 Sottotipo')
+                Tables\Columns\TextColumn::make('subtype')->label(SearchLabel::make('Sottotipo'))
                     // ->badge()
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('denomination')->label('🔍 Denominazione')
+                Tables\Columns\TextColumn::make('denomination')->label(SearchLabel::make('Denominazione'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('address')->label('🔍 Indirizzo')
+                Tables\Columns\TextColumn::make('address')->label(SearchLabel::make('Indirizzo'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('city.name')->label('🔍 Città')
+                Tables\Columns\TextColumn::make('city.name')->label(SearchLabel::make('Città'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('zip_code')->label('🔍 Cap')
+                Tables\Columns\TextColumn::make('zip_code')->label(SearchLabel::make('Cap'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('tax_code')->label('🔍 Codice fiscale')
+                Tables\Columns\TextColumn::make('tax_code')->label(SearchLabel::make('Codice fiscale'))
                     // ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('vat_code')->label('🔍 Partita Iva')
+                Tables\Columns\TextColumn::make('vat_code')->label(SearchLabel::make('Partita Iva'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('email')->label('🔍 Email')
+                Tables\Columns\TextColumn::make('email')->label(SearchLabel::make('Email'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('ipa_code')->label('🔍 Codice cliente (SDI)')
+                Tables\Columns\TextColumn::make('ipa_code')->label(SearchLabel::make('Codice cliente (SDI)'))
                     ->sortable()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('created_at')->label('Data creazione')

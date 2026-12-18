@@ -3,6 +3,7 @@
 namespace App\Filament\Company\Resources;
 
 use App\Services\InvoiceListPdfService;
+use App\Filament\Support\SearchLabel;
 use App\Filament\Exports\NewInvoiceExporter;
 use App\Models\ContractDetail;
 use Carbon\Carbon;
@@ -130,7 +131,7 @@ class NewInvoiceResource extends Resource
             ->poll('30s')
             ->query(Invoice::newInvoices())
             ->columns([
-                Tables\Columns\TextColumn::make('id')->label('🔍 Id')
+                Tables\Columns\TextColumn::make('id')->label(SearchLabel::make('Id'))
                     ->sortable()->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('docType.description')->label('Tipo')
                     ->sortable(),
@@ -148,12 +149,12 @@ class NewInvoiceResource extends Resource
                     ->date('d/m/Y')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: false),
-                Tables\Columns\TextColumn::make('description')->label('🔍 Descrizione')
+                Tables\Columns\TextColumn::make('description')->label(SearchLabel::make('Descrizione'))
                     ->limit(30)
                     ->tooltip(fn ($record) => $record->description)
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: false),
-                Tables\Columns\TextColumn::make('client.denomination')->label('🔍 Cliente')
+                Tables\Columns\TextColumn::make('client.denomination')->label(SearchLabel::make('Cliente'))
                     // ->numeric()
                     ->searchable()                                          // incluso nella ricerca veloce [Ticket 281]
                     ->sortable()
@@ -791,8 +792,8 @@ class NewInvoiceResource extends Resource
         $detail->date = $data['date'];
         $detail->description = $data['description'];
         $detail->invoice_description = $data['invoice_description'];
-        $detail->contract_attachment_path = $data['contract_attachment_path'];
-        $detail->contract_attachment_date = $data['contract_attachment_date'];
+        $detail->contract_attachment_path = $data['contract_attachment_path'] ?? null;     // allegato facoltativo [Ticket 309]
+        $detail->contract_attachment_date = $data['contract_attachment_date'] ?? null;     // presente solo se è stato caricato l'atto [Ticket 309]
 
         $detail->save();
 

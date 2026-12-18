@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Company\Resources\TransactionResource\Pages;
 use App\Filament\Company\Resources\TransactionResource\RelationManagers;
 use App\Models\Client;
@@ -229,16 +230,16 @@ class TransactionResource extends Resource
                 TextColumn::make('date')->label('Data')
                     ->date('d/m/Y')
                     ->sortable(),
-                TextColumn::make('instrument.name')->label('🔍 Conto')
+                TextColumn::make('instrument.name')->label(SearchLabel::make('Conto'))
                     ->searchable(),
-                TextColumn::make('description')->label('🔍 Descrizione')
+                TextColumn::make('description')->label(SearchLabel::make('Descrizione'))
                     ->searchable(),
                 // TextColumn::make('client.denomination')->label('Cliente')
                 //     ->searchable(),
                 // TextColumn::make('supplier.denomination')->label('Fornitore')
                 //     ->searchable(),
                 TextColumn::make('counterpart')
-                    ->label('🔍 Controparte')
+                    ->label(SearchLabel::make('Controparte'))
                     ->formatStateUsing(function ($record) {
                         if ($record->client) { return $record->client->denomination; }
                         if ($record->supplier) { return $record->supplier->denomination; }

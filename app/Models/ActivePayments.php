@@ -80,6 +80,23 @@ class ActivePayments extends Model
                     ->orderBy('payment_date', 'desc');
     }
 
+    /**
+     * Data più recente tra le riscossioni della fattura, esclusa quella indicata (in modifica o in
+     * eliminazione), considerando la sua nuova data se ancora da salvare; null se non ne restano [Ticket 285]
+     */
+    public static function latestPaymentDate(?int $invoiceId, ?int $excludeId = null, $newDate = null): ?string
+    {
+        $dates = collect([
+            static::where('invoice_id', $invoiceId)
+                ->when($excludeId, fn ($query) => $query->whereKeyNot($excludeId))
+                ->max('payment_date'),
+        ]);
+
+        if ($newDate) { $dates->push(\Carbon\Carbon::parse($newDate)->toDateString()); }
+
+        return $dates->filter()->max();
+    }
+
     protected static function booted()
     {
         static::creating(function ($payment) {
@@ -154,8 +171,12 @@ class ActivePayments extends Model
                 $updatedInvoice = true;
             }
 
-            if ($payment->isDirty('payment_date') && $payment->invoice && $payment->invoice->last_payment_date < $payment->payment_date) {
-                $payment->invoice->last_payment_date = $payment->payment_date;
+            // if ($payment->isDirty('payment_date') && $payment->invoice && $payment->invoice->last_payment_date < $payment->payment_date) {
+            //     $payment->invoice->last_payment_date = $payment->payment_date;
+            //     $updatedInvoice = true;
+            // }
+            if ($payment->isDirty('payment_date') && $payment->invoice) {       // ricalcolata anche se la data viene anticipata [Ticket 285]
+                $payment->invoice->last_payment_date = static::latestPaymentDate($payment->invoice_id, $payment->id, $payment->payment_date);
                 $updatedInvoice = true;
             }
 
@@ -171,6 +192,7 @@ class ActivePayments extends Model
             if ($payment->invoice) {
                 $invoice = $payment->invoice;
                 $invoice->total_payment -= $payment->amount;
+                $invoice->last_payment_date = static::latestPaymentDate($payment->invoice_id, $payment->id);   // ricalcolata sulle riscossioni rimaste, null se non ce ne sono [Ticket 285]
                 $invoice->save();
                 // $notRound = BankAccount::find($invoice?->bank_account_id)?->name != 'Giroconto';
                 $residue = $invoice->getResidue();

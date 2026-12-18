@@ -2,16 +2,31 @@
 
 namespace App\Filament\Exports;
 
+use App\Filament\Exports\Contracts\HasXlsxColumnTypes;
+use App\Filament\Exports\Enums\XlsxColumnType;
 use App\Models\Bail;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
 
-class BailExporter extends Exporter
+class BailExporter extends Exporter implements HasXlsxColumnTypes
 {
     protected static ?string $model = Bail::class;
 
     public static ?string $activeAtDate = null;
+
+    // Colonne esportate in XLSX come numeri/date veri di Excel (Ticket 266)
+    public static function getXlsxColumnTypes(): array
+    {
+        return [
+            'premium' => XlsxColumnType::Money,
+            'bill_date' => XlsxColumnType::Date,
+            'start' => XlsxColumnType::Date,
+            'deadline' => XlsxColumnType::Date,
+            'created_at' => XlsxColumnType::DateTime,
+            'updated_at' => XlsxColumnType::DateTime,
+        ];
+    }
 
     public static function getColumns(): array
     {

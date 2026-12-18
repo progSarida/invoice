@@ -92,6 +92,23 @@ class PassivePayment extends Model
     }
 
     /**
+     * Data più recente tra i pagamenti della fattura, escluso il pagamento indicato (in modifica o in
+     * eliminazione), considerando la sua nuova data se ancora da salvare; null se non ne restano [Ticket 285]
+     */
+    public static function latestPaymentDate(?int $invoiceId, ?int $excludeId = null, $newDate = null): ?string
+    {
+        $dates = collect([
+            static::where('passive_invoice_id', $invoiceId)
+                ->when($excludeId, fn ($query) => $query->whereKeyNot($excludeId))
+                ->max('payment_date'),
+        ]);
+
+        if ($newDate) { $dates->push(\Carbon\Carbon::parse($newDate)->toDateString()); }
+
+        return $dates->filter()->max();
+    }
+
+    /**
      * Il fornitore del pagamento è quello della fattura, se presente; senza fattura (pagamento
      * anticipato) deve essere indicato a mano.
      */
@@ -149,6 +166,7 @@ class PassivePayment extends Model
                 $oldInvoice = PassiveInvoice::find($payment->getOriginal('passive_invoice_id'));
                 if ($oldInvoice) {
                     $oldInvoice->total_payment -= $payment->getOriginal('amount');
+                    $oldInvoice->last_payment_date = static::latestPaymentDate($oldInvoice->id, $payment->id);   // ricalcolata senza questo pagamento [Ticket 285]
                     $oldInvoice->save();
                 }
 
@@ -170,8 +188,12 @@ class PassivePayment extends Model
                 $updatedInvoice = true;
             }
 
-            if ($payment->isDirty('payment_date') && $invoice && $invoice->last_payment_date < $payment->payment_date) {
-                $invoice->last_payment_date = $payment->payment_date;
+            // if ($payment->isDirty('payment_date') && $invoice && $invoice->last_payment_date < $payment->payment_date) {
+            //     $invoice->last_payment_date = $payment->payment_date;
+            //     $updatedInvoice = true;
+            // }
+            if ($payment->isDirty('payment_date') && $invoice) {                // ricalcolata anche se la data viene anticipata [Ticket 285]
+                $invoice->last_payment_date = static::latestPaymentDate($invoice->id, $payment->id, $payment->payment_date);
                 $updatedInvoice = true;
             }
 
@@ -186,6 +208,7 @@ class PassivePayment extends Model
         static::deleting(function ($payment) {
             if ($payment->passiveInvoice) {
                 $payment->passiveInvoice->total_payment -= $payment->amount;
+                $payment->passiveInvoice->last_payment_date = static::latestPaymentDate($payment->passive_invoice_id, $payment->id);   // ricalcolata sui pagamenti rimasti, null se non ce ne sono [Ticket 285]
                 $payment->passiveInvoice->save();
             }
         });

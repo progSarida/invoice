@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\ReversalGroupType;
 use App\Filament\Resources\ReversalMotivationTypeResource\Pages;
 use App\Filament\Resources\ReversalMotivationTypeResource\RelationManagers;
@@ -56,14 +57,14 @@ class ReversalMotivationTypeResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('order')->label('Posizione')
                     ->sortable(),
-                TextColumn::make('reversal_group_type')->label('🔍 Gruppo annullamento')
+                TextColumn::make('reversal_group_type')->label(SearchLabel::make('Gruppo annullamento'))
                     ->searchable()
                     ->color('black')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: false),
-                TextColumn::make('name')->label('🔍 Nome')
+                TextColumn::make('name')->label(SearchLabel::make('Nome'))
                     ->searchable(),
-                TextColumn::make('description')->label('🔍 Descrizione')
+                TextColumn::make('description')->label(SearchLabel::make('Descrizione'))
                     ->searchable(),
                 TextColumn::make('created_at')
                     ->dateTime()

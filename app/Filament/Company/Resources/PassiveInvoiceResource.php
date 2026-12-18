@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Services\InvoiceListPdfService;
 use App\Enums\PiValidationStatus;
 use App\Filament\Company\Resources\PassiveInvoiceResource\Pages;
@@ -152,13 +153,13 @@ class PassiveInvoiceResource extends Resource
             ->defaultSort(fn (Builder $query) => $query->orderBy('invoice_date', 'desc')->orderBy('id', 'desc'))
             ->columns([
                 TextColumn::make('docType.description')
-                    ->label('🔍 Tipo documento')
+                    ->label(SearchLabel::make('Tipo documento'))
                     ->searchable()
                     ->limit(30)
                     ->tooltip(fn ($record) => $record?->docType->description)
                     ->sortable(),
                 TextColumn::make('number')
-                    ->label('🔍 Numero')
+                    ->label(SearchLabel::make('Numero'))
                     // ->alignRight()
                     ->alignLeft()                                                           // allineato a sinistra
                     ->width('22ch')                                                         // larghezza bloccata a 22 caratteri
@@ -172,13 +173,13 @@ class PassiveInvoiceResource extends Resource
                     ->date('d/m/Y')
                     ->sortable(),
                 TextColumn::make('supplier.denomination')
-                    ->label('🔍 Fornitore')
+                    ->label(SearchLabel::make('Fornitore'))
                     ->searchable()
                     ->limit(30)
                     ->tooltip(fn ($record) => $record?->supplier->denomination)
                     ->sortable(),
                 TextColumn::make('description')
-                    ->label('🔍 Descrizione')
+                    ->label(SearchLabel::make('Descrizione'))
                     ->searchable()
                     ->wrap()
                     ->limit(25)

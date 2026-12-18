@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use Filament\Forms;
 use Filament\Tables;
 // use App\Enums\DocType;
@@ -119,9 +120,9 @@ class SectionalResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('description')->label('🔍 Descrizione')
+                Tables\Columns\TextColumn::make('description')->label(SearchLabel::make('Descrizione'))
                     ->searchable(),
-                Tables\Columns\TextColumn::make('client_type')->label('🔍 Tipo')
+                Tables\Columns\TextColumn::make('client_type')->label(SearchLabel::make('Tipo'))
                     ->searchable(),
                 // Tables\Columns\TextColumn::make('docType')
                 //     ->label('Tipo documento')
@@ -130,17 +131,17 @@ class SectionalResource extends Resource
                 //     )
                 //     ->searchable(),
                 Tables\Columns\TextColumn::make('docTypes')
-                    ->label('🔍 Tipi documento')
+                    ->label(SearchLabel::make('Tipi documento'))
                     ->formatStateUsing(fn($state, $record) =>
                         $record->docTypes->pluck('name')->implode(', ') ?: '-'
                     )
                     ->searchable(),
-                Tables\Columns\TextColumn::make('progressive')->label('🔍 Numero successivo')
+                Tables\Columns\TextColumn::make('progressive')->label(SearchLabel::make('Numero successivo'))
                     ->formatStateUsing(function ( Sectional $sectional) {
                         return $sectional->getNumber();
                     })
                     ->searchable(),
-                Tables\Columns\TextColumn::make('numeration_type')->label('🔍 Tipo numerazione')
+                Tables\Columns\TextColumn::make('numeration_type')->label(SearchLabel::make('Tipo numerazione'))
                     ->searchable(),
             ])
             ->filters([

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Resources\CityResource\Pages;
 use App\Filament\Resources\CityResource\RelationManagers;
 use App\Models\City;
@@ -47,16 +48,16 @@ class CityResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')->label('🔍 Comune')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Comune'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('province.code')->label('🔍 Provincia')
+                Tables\Columns\TextColumn::make('province.code')->label(SearchLabel::make('Provincia'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('zip_code')->label('🔍 CAP')
+                Tables\Columns\TextColumn::make('zip_code')->label(SearchLabel::make('CAP'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('code')->label('🔍 Codice Catastale')
+                Tables\Columns\TextColumn::make('code')->label(SearchLabel::make('Codice Catastale'))
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')

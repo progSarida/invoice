@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\AttachmentType;
 use App\Filament\Company\Resources\AttachmentResource\Pages;
 use App\Filament\Company\Resources\AttachmentResource\RelationManagers;
@@ -59,7 +60,7 @@ class AttachmentResource extends Resource
                     ->label('Cliente')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('contract')
-                    ->label('🔍 Contratto')
+                    ->label(SearchLabel::make('Contratto'))
                     ->sortable()
                     ->searchable(
                         query: function ($query, $search) {

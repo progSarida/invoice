@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Company\Resources\SupplierResource\Pages;
 use App\Filament\Company\Resources\SupplierResource\RelationManagers;
 use App\Models\Province;
@@ -190,7 +191,7 @@ class SupplierResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('denomination')->label('🔍 Denominazione')
+                Tables\Columns\TextColumn::make('denomination')->label(SearchLabel::make('Denominazione'))
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('full_address')
@@ -205,22 +206,22 @@ class SupplierResource extends Resource
                         return !empty($parts) ? implode(' ', $parts) : 'N/D';
                     }),
                 TextColumn::make('zip_code')
-                    ->label('🔍 Cap')
+                    ->label(SearchLabel::make('Cap'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('tax_code')->label('🔍 Codice fiscale')
+                Tables\Columns\TextColumn::make('tax_code')->label(SearchLabel::make('Codice fiscale'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('vat_code')->label('🔍 Partita Iva')
+                Tables\Columns\TextColumn::make('vat_code')->label(SearchLabel::make('Partita Iva'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('phone')->label('🔍 Telefono')
+                Tables\Columns\TextColumn::make('phone')->label(SearchLabel::make('Telefono'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('email')->label('🔍 Email')
+                Tables\Columns\TextColumn::make('email')->label(SearchLabel::make('Email'))
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')->label('Data creazione')

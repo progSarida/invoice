@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Company\Resources\ActTypeResource\Pages;
 use App\Filament\Company\Resources\ActTypeResource\RelationManagers;
 use App\Models\ActType;
@@ -66,9 +67,9 @@ class ActTypeResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('order')->label('Posizione')
                     ->sortable(),
-                Tables\Columns\TextColumn::make('name')->label('🔍 Nome')
+                Tables\Columns\TextColumn::make('name')->label(SearchLabel::make('Nome'))
                     ->searchable(),
-                Tables\Columns\TextColumn::make('description')->label('🔍 Descrizione')
+                Tables\Columns\TextColumn::make('description')->label(SearchLabel::make('Descrizione'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()

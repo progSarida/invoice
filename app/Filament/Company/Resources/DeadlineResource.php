@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Filament\Company\Resources\DeadlineResource\Pages;
 use App\Filament\Company\Resources\DeadlineResource\RelationManagers;
 use App\Models\Deadline;
@@ -90,7 +91,7 @@ class DeadlineResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('description')
-                    ->label('🔍 Descrizione')
+                    ->label(SearchLabel::make('Descrizione'))
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('date')
@@ -98,7 +99,7 @@ class DeadlineResource extends Resource
                     ->date('d/m/Y')
                     ->sortable(),
                 TextColumn::make('amount')
-                    ->label('🔍 Totale')
+                    ->label(SearchLabel::make('Totale'))
                     ->money('EUR')
                     ->searchable()
                     ->sortable(),

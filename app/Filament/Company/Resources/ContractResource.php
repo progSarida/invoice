@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\SearchLabel;
 use App\Enums\ContractType;
 use App\Enums\TaxType;
 use App\Filament\Company\Resources\ContractResource\Pages;
@@ -86,19 +87,19 @@ class ContractResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('client.denomination')->label('🔍 Cliente')
+                Tables\Columns\TextColumn::make('client.denomination')->label(SearchLabel::make('Cliente'))
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('tax_type')->label('🔍 Entrata')
+                Tables\Columns\TextColumn::make('tax_type')->label(SearchLabel::make('Entrata'))
                     ->searchable()
                     // ->badge()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('type')->label('🔍 Tipo')
+                Tables\Columns\TextColumn::make('type')->label(SearchLabel::make('Tipo'))
                     // ->badge()
                     ->color('black')
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('number')->label('🔍 Numero')
+                Tables\Columns\TextColumn::make('number')->label(SearchLabel::make('Numero'))
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('contract_date')->label('Data contratto')
