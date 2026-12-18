@@ -136,8 +136,8 @@ class ListNewInvoices extends ListRecords
                 //     return ($refusedHide || $discardedHide || $lateHide || $silentHide);
                 // }),
                 ->hidden(fn () => $this->hasBlockingInvoices()),                                                                // solo controllo, gli avvisi sono inviati in mount [Ticket 283]
-            // \App\Filament\Company\Resources\NewInvoiceResource\Actions\CorrezioneEsigibilitaIvaAction::make(),     // TEMPORANEA: da eliminare a correzione eseguita - ABILITARE dopo l'ok della commercialista
-            // \App\Filament\Company\Resources\NewInvoiceResource\Actions\CorrezioneEsigibilitaIvaAction::makeCorrectInvoice(),     // TEMPORANEA: da eliminare a correzione eseguita - ABILITARE dopo l'ok della commercialista
+            \App\Filament\Company\Resources\NewInvoiceResource\Actions\CorrezioneEsigibilitaIvaAction::make(),                  // TEMPORANEA: da eliminare a correzione eseguita
+            \App\Filament\Company\Resources\NewInvoiceResource\Actions\CorrezioneEsigibilitaIvaAction::makeCorrectInvoice(),    // TEMPORANEA: da eliminare a correzione eseguita
             Actions\Action::make('stampa')
                 ->icon('heroicon-o-printer')
                 ->label('Stampa')
