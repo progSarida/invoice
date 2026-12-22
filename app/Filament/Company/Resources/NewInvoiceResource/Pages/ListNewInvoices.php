@@ -35,9 +35,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Support\Colors\Color;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use App\Filament\Support\SavesFilteredNavigation;
 
 class ListNewInvoices extends ListRecords
 {
+    // salva gli ID filtrati per lo scorrimento dalle pagine di dettaglio [Ticket 182, 184]
+    use SavesFilteredNavigation;
+
     protected static string $resource = NewInvoiceResource::class;
 
     protected ?bool $blockingInvoices = null;                                                   // esito del controllo blocchi, calcolato una volta per richiesta [Ticket 283]

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources\PassiveInvoiceResource\Pages;
 
+use App\Filament\Support\ScrollsFilteredNavigation;
 use App\Enums\PaymentType;
 use App\Enums\PiValidationStatus;
 use App\Filament\Company\Resources\PassiveInvoiceResource;
@@ -24,6 +25,9 @@ use Livewire\Attributes\On;
 
 class EditPassiveInvoice extends EditRecord
 {
+    // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
+    use ScrollsFilteredNavigation;
+
     protected static string $resource = PassiveInvoiceResource::class;
 
     #[On('refreshEditPage')]
@@ -47,11 +51,11 @@ class EditPassiveInvoice extends EditRecord
     {
          $currentDoc = $this->record;
         // Precedente per ID: semplicemente ID minore
-        $previousIDoc = PassiveInvoice::where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
+        $previousIDoc = $this->filteredNavigationQuery()->where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
         // Successivo per ID: semplicemente ID maggiore
-        $nextIDoc = PassiveInvoice::where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
+        $nextIDoc = $this->filteredNavigationQuery()->where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
         // Precedente per invoice_date: data precedente O stessa data con ID minore
-        $previousDDoc = PassiveInvoice::where(function ($query) use ($currentDoc) {
+        $previousDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '<', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)
@@ -60,7 +64,7 @@ class EditPassiveInvoice extends EditRecord
             })
             ->orderBy('invoice_date', 'desc')->orderBy('id', 'desc')->first();
         // Successivo per invoice_date: data successiva O stessa data con ID maggiore
-        $nextDDoc = PassiveInvoice::where(function ($query) use ($currentDoc) {
+        $nextDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '>', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)

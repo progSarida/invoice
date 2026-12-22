@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources\NewActivePaymentsResource\Pages;
 
+use App\Filament\Support\ScrollsFilteredNavigation;
 use App\Filament\Company\Resources\NewActivePaymentsResource;
 use App\Models\ActivePayments;
 use App\Models\Invoice;
@@ -13,6 +14,9 @@ use Filament\Support\Exceptions\Halt;
 
 class EditNewActivePayments extends EditRecord
 {
+    // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
+    use ScrollsFilteredNavigation;
+
     protected static string $resource = NewActivePaymentsResource::class;
 
     protected function mutateFormDataBeforeSave(array $data): array
@@ -29,7 +33,7 @@ class EditNewActivePayments extends EditRecord
     {
         $currentPayment = $this->record;
         // Precedente per payment_date: data precedente O stessa data con ID minore
-        $previousDPayment = ActivePayments::where(function ($query) use ($currentPayment) {
+        $previousDPayment = $this->filteredNavigationQuery()->where(function ($query) use ($currentPayment) {
                 $query->where('payment_date', '<', $currentPayment->payment_date)
                     ->orWhere(function ($q) use ($currentPayment) {
                         $q->where('payment_date', '=', $currentPayment->payment_date)
@@ -38,7 +42,7 @@ class EditNewActivePayments extends EditRecord
             })
             ->orderBy('payment_date', 'desc')->orderBy('id', 'desc')->first();
         // Successivo per payment_date: data successiva O stessa data con ID maggiore
-        $nextDPayment = ActivePayments::where(function ($query) use ($currentPayment) {
+        $nextDPayment = $this->filteredNavigationQuery()->where(function ($query) use ($currentPayment) {
                 $query->where('payment_date', '>', $currentPayment->payment_date)
                     ->orWhere(function ($q) use ($currentPayment) {
                         $q->where('payment_date', '=', $currentPayment->payment_date)

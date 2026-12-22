@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources\NewInvoiceResource\Pages;
 
+use App\Filament\Support\ScrollsFilteredNavigation;
 use App\Enums\ClientSubType;
 use App\Enums\PaymentStatus;
 use App\Enums\ReversalGroupType;
@@ -35,6 +36,9 @@ use ZipArchive;
 
 class EditNewInvoice extends EditRecord
 {
+    // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
+    use ScrollsFilteredNavigation;
+
     protected static string $resource = NewInvoiceResource::class;
 
     #[On('refreshEditPage')]
@@ -63,11 +67,11 @@ class EditNewInvoice extends EditRecord
     {
         $currentDoc = $this->record;
         // Precedente per ID: semplicemente ID minore
-        $previousIDoc = Invoice::where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
+        $previousIDoc = $this->filteredNavigationQuery()->where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
         // Successivo per ID: semplicemente ID maggiore
-        $nextIDoc = Invoice::where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
+        $nextIDoc = $this->filteredNavigationQuery()->where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
         // Precedente per invoice_date: data precedente O stessa data con ID minore
-        $previousDDoc = Invoice::where(function ($query) use ($currentDoc) {
+        $previousDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '<', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)
@@ -76,7 +80,7 @@ class EditNewInvoice extends EditRecord
             })
             ->orderBy('invoice_date', 'desc')->orderBy('id', 'desc')->first();
         // Successivo per invoice_date: data successiva O stessa data con ID maggiore
-        $nextDDoc = Invoice::where(function ($query) use ($currentDoc) {
+        $nextDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '>', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)
