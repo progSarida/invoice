@@ -282,6 +282,8 @@ class InvoiceItemsRelationManager extends RelationManager
                             }
                         }
 
+                        $invoice->refresh()->syncPostalExpensesReinvoice();                                      // importo di rifatturazione = totale finale della fattura, per tutte le spese collegate (anche quelle collegate in precedenza)
+
                         // Notifica di successo
                         \Filament\Notifications\Notification::make()
                             ->title('Spese aggiunte alla fattura')

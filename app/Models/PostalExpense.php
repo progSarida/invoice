@@ -303,6 +303,11 @@ class PostalExpense extends Model
         return !is_null($this->reinvoice_insert_user_id) && !is_null($this->reinvoice_insert_date);
     }
 
+    public function reinvoiceReached(): bool                                            // funzione che controlla se la spesa è arrivata al passaggio della rifatturazione:
+    {                                                                                   // contratto con rifatturazione e pagamento inserito (sia spedizione che messo)
+        return (bool) $this->reinvoice_type?->showReinvoice() && $this->paymentInserted();
+    }
+
     public function reinvoiceRegistered()                                               // funzione che controlla la presenza della registrazione della rifatturazione
     {
         // return $this->reinvoiceInserted() && (!is_null($this->reinvoice_registration_user_id) && !is_null($this->reinvoice_registration_date));
@@ -365,18 +370,26 @@ class PostalExpense extends Model
             // avanzamento
 
             // if ($expense->reinvoiceInserted() && ($expense->notify_date_registration_date || $expense->reinvoice_attachment_path)) {
-            if ($expense->reinvoiceInserted()) {
+            // if ($expense->reinvoiceInserted()) {
+            // if ($expense->reinvoiceInserted() &&                                                                              // la spesa può essere collegata alla fattura in anticipo (dalla fattura stessa):
+            //     (($expense->notify_type === NotifyType::SPEDIZIONE && $expense->paymentInserted()) ||                         // registro solo se i passaggi precedenti sono completi,
+            //      ($expense->notify_type === NotifyType::MESSO && $expense->notificationInserted()))) {                        // altrimenti segno il primo passaggio mancante
+            if ($expense->reinvoiceInserted() && $expense->reinvoiceReached()) {                                                 // la spesa può essere collegata alla fattura in anticipo (dalla fattura stessa): registro solo se i passaggi precedenti sono completi, altrimenti segno il primo passaggio mancante
                 PostalExpense::withoutEvents(function () use ($expense) {
                     $expense->reinvoice_registration_user_id = Auth::id();
                     $expense->reinvoice_registration_date = today();
                 });
             }
-            else if((($expense->notify_type === NotifyType::SPEDIZIONE && $expense->paymentInserted()) ||                       // è un a spedizione ed è stato inserito il pagamento
-                     ($expense->notify_type === NotifyType::MESSO && $expense->notificationInserted()))){                       // è un messo ed è stata inserita la notifica
+            // else if((($expense->notify_type === NotifyType::SPEDIZIONE && $expense->paymentInserted()) ||                    // è un a spedizione ed è stato inserito il pagamento
+            //          ($expense->notify_type === NotifyType::MESSO && $expense->notificationInserted()))){                    // è un messo ed è stata inserita la notifica
+            else if ($expense->reinvoiceReached()) {                                                                             // pagamento inserito e contratto con rifatturazione
                 PostalExpense::withoutEvents(function () use ($expense) {
                     $expense->reinvoice_insert_user_id = Auth::id();
                     $expense->reinvoice_insert_date = today();
                 });
+            }
+            else if ($expense->paymentInserted()) {                                                                              // pagamento inserito ma contratto senza rifatturazione: procedura conclusa,
+                // nessun passaggio da segnare                                                                                   // non risegno il pagamento a ogni salvataggio
             }
             else if($expense->expenseInserted() || (!str_contains(strtolower($expense->shipmentType?->name), ShipmentDocType::SPEDIZIONE->getShipmentType()) && $expense->notificationInserted())){
                 PostalExpense::withoutEvents(function () use ($expense) {
@@ -543,12 +556,18 @@ class PostalExpense extends Model
                     $invoiceItem->checkStampDuty();
                     $invoiceItem->autoInsert();
 
-                    PostalExpense::withoutEvents(function () use ($expense, $amount) {
-                            $expense->update([
-                                'reinvoice_amount' => $amount,
-                            ]);
-                        });
+                    // PostalExpense::withoutEvents(function () use ($expense, $amount) {
+                    //         $expense->update([
+                    //             'reinvoice_amount' => $amount,
+                    //         ]);
+                    //     });
                 }
+            }
+
+            if ($expense->reinvoice_id && $invoice = Invoice::find($expense->reinvoice_id)) {   // importo di rifatturazione = totale finale della fattura (le altre spese collegate le riallinea la fattura al salvataggio)
+                $expense->reinvoice_number = $invoice->number;                                  // siamo in 'updating': la spesa non risulta ancora collegata sul database, quindi il riallineamento
+                $expense->reinvoice_date = $invoice->invoice_date;                              // della fattura non la raggiunge; imposto i valori sul modello, scritti da questo stesso salvataggio
+                $expense->reinvoice_amount = $invoice->total;                                   // (sovrascrive anche l'importo calcolato dal form, che non tiene conto delle voci già presenti)
             }
         });
 

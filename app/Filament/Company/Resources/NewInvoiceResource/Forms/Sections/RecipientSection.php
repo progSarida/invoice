@@ -393,6 +393,7 @@ class RecipientSection
                     )
                     ->disabled(fn(Get $get): bool => !filled($get('client_id')) && !filled($get('tax_type')))
                     ->afterStateUpdated(function (Set $set, Get $get, $state) {
+                        $set('new_postal_expenses', []);                                                // in creazione: le spese di notifica scelte appartengono al contratto precedente
                         if($state) {
                             $contract = NewContract::find($state);
                             $lastDetail = $contract->lastDetail()->first();

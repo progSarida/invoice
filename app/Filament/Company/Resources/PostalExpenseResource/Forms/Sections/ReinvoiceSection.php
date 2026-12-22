@@ -17,11 +17,16 @@ class ReinvoiceSection
         return Forms\Components\Section::make('Estremi della rifatturazione delle spese della lavorazione/notifica')
             ->icon('heroicon-o-receipt-refund')
             ->collapsed(fn($record): bool => $record && $record->reinvoiceInserted())
-            ->visible(fn($record): bool => $record && $record->reinvoice_type?->showReinvoice() &&
-                                            (
-                                                ($record->notify_type === NotifyType::SPEDIZIONE && $record->paymentInserted()) ||
-                                                ($record->notify_type === NotifyType::MESSO && $record->notificationInserted()))
-                                            )
+            // ->visible(fn($record): bool => $record && $record->reinvoice_type?->showReinvoice() &&
+            //                                 (
+            //                                     ($record->notify_type === NotifyType::SPEDIZIONE && $record->paymentInserted()) ||
+            //                                     ($record->notify_type === NotifyType::MESSO && $record->notificationInserted()) ||
+            //                                     $record->reinvoiceInserted())                                       // spesa già collegata a una fattura (anche dalla fattura stessa, senza passare dal pagamento)
+            //                                 )
+            ->visible(fn($record): bool => $record && (
+                                                $record->reinvoiceReached() ||                                      // contratto con rifatturazione e pagamento inserito (spedizione e messo)
+                                                ($record->reinvoice_type?->showReinvoice() && $record->reinvoiceInserted())  // spesa già collegata a una fattura (anche dalla fattura stessa, senza passare dal pagamento)
+                                            ))
             ->schema([
                 self::reinvoiceIdField(),
                 self::reinvoiceNumberField(),

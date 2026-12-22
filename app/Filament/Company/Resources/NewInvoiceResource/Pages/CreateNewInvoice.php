@@ -12,6 +12,8 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use App\Filament\Company\Resources\NewInvoiceResource;
 use App\Models\NewContract;
+use App\Models\PostalExpense;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 class CreateNewInvoice extends CreateRecord
@@ -159,12 +161,13 @@ class CreateNewInvoice extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         $newItems = $data['new_invoice_items'] ?? [];               // voci inserite in creazione (non sono colonne della fattura)
-        unset($data['new_invoice_items']);
+        $newPostalExpenseIds = collect($data['new_postal_expenses'] ?? [])->pluck('id')->filter()->all();  // spese di notifica scelte in creazione
+        unset($data['new_invoice_items'], $data['new_postal_expenses']);
 
         $data['company_id'] = filament()->getTenant()?->id;
         $record = Invoice::create($data);                           // l'hook 'created' copia già le voci della fattura stornata
 
-        if (!empty($newItems) && is_null($record->parent_id)) {      // le note di credito usano le voci copiate dalla fattura stornata
+        if (is_null($record->parent_id)) {                           // le note di credito usano le voci copiate dalla fattura stornata
             $item = null;
             foreach ($newItems as $itemData) {                       // stessa sequenza della CreateAction del RelationManager delle voci
                 $itemData['invoice_id'] = $record->id;
@@ -172,9 +175,45 @@ class CreateNewInvoice extends CreateRecord
                 $item->calculateTotal();
                 $item->save();
             }
-            $item->checkStampDuty();                                 // bollo, riepiloghi, casse e ritenute calcolati una sola volta su tutte le voci
-            $item->autoInsert();
-            $record->refresh()->updateTotal();
+
+            $postalExpenses = collect();
+            if (!empty($newPostalExpenseIds) && $record->contract_id) {
+                $postalExpenses = PostalExpense::whereIn('id', $newPostalExpenseIds)
+                    ->where('new_contract_id', $record->contract_id)  // solo spese del contratto della fattura
+                    ->whereNull('reinvoice_id')                       // non già rifatturate nel frattempo
+                    ->get();
+            }
+            foreach ($postalExpenses as $expense) {                  // stessa voce creata dall'azione 'Spese di notifica' del RelationManager delle voci
+                $amount = ($expense->notify_amount ?? 0) + ($expense->mark_expense_amount ?? 0);
+                $item = InvoiceItem::create([
+                    'invoice_id' => $record->id,
+                    'description' => 'Rimborsi escl.Art. 15 ex D.P.R. 633/72',
+                    'amount' => $amount,
+                    'total' => $amount,
+                    'vat_code_type' => VatCodeType::VC06,
+                    'auto' => false,
+                    'postal_expense_id' => $expense->id
+                ]);
+            }
+
+            if ($item) {
+                $item->checkStampDuty();                             // bollo, riepiloghi, casse e ritenute calcolati una sola volta su tutte le voci
+                $item->autoInsert();
+                $record->refresh()->updateTotal();
+            }
+
+            foreach ($postalExpenses as $expense) {                  // collego le spese alla fattura (senza observer, come nel RelationManager)
+                PostalExpense::withoutEvents(function () use ($expense, $record) {
+                    $expense->update([
+                        'reinvoice_id' => $record->id,
+                        'reinvoice_number' => $record->number,
+                        'reinvoice_date' => $record->invoice_date,
+                        'reinvoice_amount' => $record->total,
+                        'reinvoice_insert_user_id' => Auth::id(),
+                        'reinvoice_insert_date' => today()
+                    ]);
+                });
+            }
         }
 
         if ($record->year_limit == 'si') {                         // nota soggetta a limite temporale: voci senza IVA

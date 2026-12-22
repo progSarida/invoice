@@ -356,7 +356,22 @@ class Invoice extends Model
         $this->vat = $totals - $amounts;
         $this->total = $totals;
         $this->no_vat_total = $amounts;
-        $this->save();
+        $this->save();                                                                                      // il riallineamento delle spese di notifica collegate avviene nell'hook 'saved'
+    }
+
+    // Riallinea numero, data e importo di rifatturazione di tutte le spese di notifica collegate alla fattura:
+    // l'importo di rifatturazione è il totale finale della fattura, uguale per tutte le spese collegate
+    public function syncPostalExpensesReinvoice(): void
+    {
+        if (!$this->exists) {
+            return;
+        }
+
+        PostalExpense::where('reinvoice_id', $this->id)->update([                                           // update di massa: non scatena gli hook della spesa (avanzamento passaggi, creazione voce)
+            'reinvoice_number' => $this->number,
+            'reinvoice_date' => $this->invoice_date,
+            'reinvoice_amount' => $this->total,
+        ]);
     }
 
     // Aggiorna il totale della note di credito riferite alla fattura
@@ -533,6 +548,10 @@ Log::info('Aggiornamento stato SDI fattura stornata a "Emessa nota di credito"')
         static::saved(function ($invoice) {
             static::checkContractValidity($invoice);
             static::checkBudgetExceeded($invoice);
+
+            if ($invoice->wasChanged(['number', 'invoice_date', 'total'])) {                                // totale ricalcolato, fattura numerata o data modificata:
+                $invoice->syncPostalExpensesReinvoice();                                                     // riallineo le spese di notifica rifatturate con questa fattura
+            }
         });
 
         static::saving(function ($invoice) {
