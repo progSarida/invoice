@@ -152,6 +152,17 @@ class Invoice extends Model
         return $this->belongsTo(DocType::class,'doc_type_id');
     }
 
+    // preavviso di fattura (TD00): non è ancora una fattura, lo diventa con la conversione [Ticket 313]
+    // (se il tipo già caricato non corrisponde più a doc_type_id, come subito dopo la conversione, lo rileggo)
+    public function isNotice(): bool
+    {
+        if ($this->relationLoaded('docType') && $this->docType?->id !== $this->doc_type_id) {
+            $this->unsetRelation('docType');
+        }
+
+        return $this->docType?->name === 'TD00';
+    }
+
     public function accrualType(){
         return $this->belongsTo(AccrualType::class,'accrual_type_id');
     }
@@ -367,9 +378,17 @@ class Invoice extends Model
             return;
         }
 
+        // PostalExpense::where('reinvoice_id', $this->id)->update([                                           // update di massa: non scatena gli hook della spesa (avanzamento passaggi, creazione voce)
+        //     'reinvoice_number' => $this->number,
+        //     'reinvoice_date' => $this->invoice_date,
+        //     'reinvoice_amount' => $this->total,
+        // ]);
+        // finché è un preavviso numero e data restano vuoti: la spesa non è ancora rifatturata;
+        // li compila la conversione in fattura, che cambia numero e data e quindi ripassa da qui [Ticket 313]
+        $isNotice = $this->isNotice();
         PostalExpense::where('reinvoice_id', $this->id)->update([                                           // update di massa: non scatena gli hook della spesa (avanzamento passaggi, creazione voce)
-            'reinvoice_number' => $this->number,
-            'reinvoice_date' => $this->invoice_date,
+            'reinvoice_number' => $isNotice ? null : $this->number,
+            'reinvoice_date' => $isNotice ? null : $this->invoice_date,
             'reinvoice_amount' => $this->total,
         ]);
     }
@@ -549,7 +568,8 @@ Log::info('Aggiornamento stato SDI fattura stornata a "Emessa nota di credito"')
             static::checkContractValidity($invoice);
             static::checkBudgetExceeded($invoice);
 
-            if ($invoice->wasChanged(['number', 'invoice_date', 'total'])) {                                // totale ricalcolato, fattura numerata o data modificata:
+            // if ($invoice->wasChanged(['number', 'invoice_date', 'total'])) {                                // totale ricalcolato, fattura numerata o data modificata:
+            if ($invoice->wasChanged(['number', 'invoice_date', 'total', 'doc_type_id'])) {                 // anche cambio di tipo: conversione del preavviso in fattura [Ticket 313]
                 $invoice->syncPostalExpensesReinvoice();                                                     // riallineo le spese di notifica rifatturate con questa fattura
             }
         });

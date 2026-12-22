@@ -74,9 +74,36 @@ class PostalExpenseResource extends Resource
         ]);
     }
 
+    // colonna 'Rifatturato', comune all'elenco delle spese e alla scheda del cliente [Ticket 313]:
+    // sì solo con una fattura collegata; con un preavviso non ancora convertito un'icona a parte, con il numero del preavviso
+    // (la query della tabella deve caricare 'reInvoice.docType', per non interrogare il database riga per riga)
+    public static function reinvoicedColumn(): Tables\Columns\IconColumn
+    {
+        return Tables\Columns\IconColumn::make('reinvoiced')
+            ->label('Rifatturato')
+            ->getStateUsing(fn (PostalExpense $record): string => $record->reinvoiceState())
+            ->icon(fn (string $state): string => match ($state) {
+                'reinvoiced' => 'heroicon-o-check-circle',
+                'notice' => 'heroicon-o-clock',
+                default => 'heroicon-o-x-circle',
+            })
+            ->color(fn (string $state): string => match ($state) {
+                'reinvoiced' => 'success',
+                'notice' => 'warning',
+                default => 'danger',
+            })
+            ->tooltip(fn (PostalExpense $record): ?string => match ($record->reinvoiceState()) {
+                // identificativo completo (numero/sezionale/anno) e data della fattura
+                'reinvoiced' => 'Rifatturata con la fattura n. ' . $record->reInvoice->getNewInvoiceNumber() . ' del ' . $record->reInvoice->invoice_date?->format('d/m/Y'),
+                'notice' => 'Collegata al preavviso di fattura del ' . $record->reInvoice->invoice_date?->format('d/m/Y') . ': diventa rifatturata con la conversione in fattura',
+                default => null,
+            });
+    }
+
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('reInvoice.docType'))      // per la colonna 'Rifatturato' [Ticket 313]
             // ->recordTitleAttribute('order_rif')
             ->columns([
                 Tables\Columns\TextColumn::make('client.denomination')
@@ -123,13 +150,14 @@ class PostalExpenseResource extends Resource
                 Tables\Columns\TextColumn::make('reinvoice_type')
                     // ->badge()
                     ->label('Tipo rifatturazione'),
-                Tables\Columns\IconColumn::make('reinvoiced')
-                    ->label('Rifatturato')
-                    ->getStateUsing(function ($record) {
-                        $reinvoice = Invoice::find($record->reinvoice_id);
-                        return !is_null($reinvoice);
-                    })
-                    ->boolean(),
+                // Tables\Columns\IconColumn::make('reinvoiced')
+                //     ->label('Rifatturato')
+                //     ->getStateUsing(function ($record) {
+                //         $reinvoice = Invoice::find($record->reinvoice_id);
+                //         return !is_null($reinvoice);
+                //     })
+                //     ->boolean(),
+                self::reinvoicedColumn(),                                                       // il preavviso non conta come rifatturazione [Ticket 313]
             ])
             ->filters([
                 // SEZIONE: Identificazione

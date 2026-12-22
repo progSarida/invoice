@@ -4,6 +4,7 @@ namespace App\Filament\Company\Resources\ClientResource\RelationManagers;
 
 use App\Enums\NotifyType;
 use App\Enums\ReinvoiceType;
+use App\Filament\Company\Resources\PostalExpenseResource;
 use App\Models\Invoice;
 use App\Models\Supplier;
 use Filament\Forms;
@@ -58,6 +59,7 @@ class PostalExpensesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('reInvoice.docType'))               // per la colonna 'Rifatturato' [Ticket 313]
             // ->recordTitleAttribute('order_rif')
             ->columns([
                 Tables\Columns\TextColumn::make('tax_type')
@@ -93,13 +95,14 @@ class PostalExpensesRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('reinvoice_type')
                     // ->badge()
                     ->label('Tipo rifatturazione'),
-                Tables\Columns\IconColumn::make('reinvoiced')
-                    ->label('Rifatturato')
-                    ->getStateUsing(function ($record) {
-                        $reinvoice = Invoice::find($record->reinvoice_id);
-                        return !is_null($reinvoice);
-                    })
-                    ->boolean(),
+                // Tables\Columns\IconColumn::make('reinvoiced')
+                //     ->label('Rifatturato')
+                //     ->getStateUsing(function ($record) {
+                //         $reinvoice = Invoice::find($record->reinvoice_id);
+                //         return !is_null($reinvoice);
+                //     })
+                //     ->boolean(),
+                PostalExpenseResource::reinvoicedColumn(),                                      // stessa colonna dell'elenco spese: il preavviso non conta come rifatturazione [Ticket 313]
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('notify_type')->label('Tipo notifica')
