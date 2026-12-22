@@ -93,6 +93,48 @@ class Bail extends Model
         return $this->hasOne(BailDetail::class, 'bail_id')->latestOfMany('bill_start');
     }
 
+    /**
+     * Cartella degli allegati della polizza: bail/bill-attachments/{Cliente}_{Numero} [Ticket 105]
+     */
+    public static function attachmentDirectory(?string $clientDenomination, ?string $billNumber): string
+    {
+        return 'bail/bill-attachments/' . static::attachmentBaseName($clientDenomination, $billNumber);
+    }
+
+    /**
+     * Nome di un allegato della polizza: {Cliente}_{Numero}_{Documento}[_{parte}...].{estensione}, così il file si
+     * riconosce anche nella sezione Allegati e negli zip, che mostrano solo il nome [Ticket 105].
+     * Le parti vuote vengono saltate.
+     */
+    public static function attachmentFileName(?string $clientDenomination, ?string $billNumber, string $document, array $parts, string $extension): string
+    {
+        $parts = array_filter(array_map(fn ($part) => static::sanitizeFileNamePart((string) $part), $parts), fn ($part) => $part !== '');
+
+        return implode('_', [static::attachmentBaseName($clientDenomination, $billNumber), $document, ...$parts]) . '.' . $extension;
+    }
+
+    /**
+     * {Cliente}_{Numero}, ripuliti dai caratteri non validi nei nomi di file e cartelle
+     */
+    protected static function attachmentBaseName(?string $clientDenomination, ?string $billNumber): string
+    {
+        // il punto finale non è ammesso nei nomi di cartella (es. numero polizza che termina con un punto)
+        return rtrim(static::sanitizeFileNamePart((string) $clientDenomination) . '_' . static::sanitizeFileNamePart((string) $billNumber), '.');
+    }
+
+    /**
+     * Rende un testo utilizzabile nei nomi di file: le barre diventano trattini, gli altri caratteri non ammessi
+     * (: * ? " < > | e di controllo) spazi; riduce gli spazi multipli e toglie quelli agli estremi
+     */
+    protected static function sanitizeFileNamePart(string $value): string
+    {
+        $value = preg_replace('/[\\\\\/]+/u', '-', $value);
+        $value = preg_replace('/[:*?"<>|\x00-\x1F]+/u', ' ', $value);
+        $value = preg_replace('/\s+/u', ' ', $value);
+
+        return trim($value);
+    }
+
     public function selectedDetail($date)
     {
         return $this->hasOne(BailDetail::class, 'bail_id')
@@ -195,7 +237,8 @@ class Bail extends Model
             $existC = Attachment::where('attachment_type', 'bail_condition')->where('element_id', $bail->id)->first();  // controllo se esiste l'allegato delle condizioni
             // $existR = Attachment::where('attachment_type', 'bail_receipt')->where('element_id', $bail->id)->first();    // controllo se esiste l'allegato della ricevuta
             if($existB) { $existB->delete(); }
-            if($existC) { $existB->delete(); }
+            // if($existC) { $existB->delete(); }
+            if($existC) { $existC->delete(); }                                  // allegato delle condizioni, non della polizza [Ticket 105]
             // if($existR) { $existR->delete(); }
         });
 

@@ -3,6 +3,8 @@
 namespace App\Filament\Company\Resources\BailResource\RelationManagers;
 
 use App\Enums\BailStatus;
+use App\Filament\Support\ConfirmedFileRemoval;
+use App\Models\Bail;
 use App\Models\Client;
 use Filament\Forms;
 use Filament\Forms\Components\Placeholder;
@@ -71,10 +73,20 @@ class BailDetailsRelationManager extends RelationManager
                         $bail = $this->getOwnerRecord();
                         $prev = $bail->lastDetail;
                         $billStart = $get('bill_start');
-                        if ($prev && $prev->bill_deadline) {
-                            return \Carbon\Carbon::parse($billStart)->addYears((int) $bail->year_duration)->addMonths((int) $bail->month_duration)->addDays((int) $bail->day_duration);     // rinnovo
-                            }
-                        return \Carbon\Carbon::parse($bail->bill_date)->addYears((int) $bail->year_duration)->addMonths((int) $bail->month_duration)->addDays((int) $bail->day_duration);   // prima creazione
+                        // if ($prev && $prev->bill_deadline) {
+                        //     return \Carbon\Carbon::parse($billStart)->addYears((int) $bail->year_duration)->addMonths((int) $bail->month_duration)->addDays((int) $bail->day_duration);     // rinnovo
+                        //     }
+                        // return \Carbon\Carbon::parse($bail->bill_date)->addYears((int) $bail->year_duration)->addMonths((int) $bail->month_duration)->addDays((int) $bail->day_duration);   // prima creazione
+
+                        // durata della polizza; se non è indicata, un anno: i rinnovi sono di norma annuali [Ticket 105]
+                        $years = (int) $bail->year_duration;
+                        $months = (int) $bail->month_duration;
+                        $days = (int) $bail->day_duration;
+                        if ($years === 0 && $months === 0 && $days === 0) {
+                            $years = 1;
+                        }
+                        $start = ($prev && $prev->bill_deadline) ? $billStart : $bail->bill_date;                                                                                        // rinnovo / prima creazione
+                        return \Carbon\Carbon::parse($start)->addYears($years)->addMonths($months)->addDays($days);
                     })
                     ->columnSpan(2),
 
@@ -88,7 +100,9 @@ class BailDetailsRelationManager extends RelationManager
                     ->default(function (Get $get) {
                         $bail = $this->getOwnerRecord();
                         $prev = $bail->lastDetail;
-                        if ($prev) { return $bail->renewal_premium; }
+                        // if ($prev) { return $bail->renewal_premium; }
+                        // rinnovo: premio per rinnovo della polizza; se non è indicato, il premio del rinnovo precedente [Ticket 105]
+                        if ($prev) { return (float) $bail->renewal_premium > 0 ? $bail->renewal_premium : $prev->premium; }
                         return $bail->first_premium;;
                     })
                     // ->numeric()
@@ -122,16 +136,25 @@ class BailDetailsRelationManager extends RelationManager
                     ->nullable(),
                 Forms\Components\FileUpload::make('attachment_path')->label('Quietanza')
                     ->live()
+                    // niente (x): la rimozione chiede sempre conferma e non è disponibile in visualizzazione [Ticket 105]
+                    ->deletable(false)
+                    ->hintAction(ConfirmedFileRemoval::action('attachment_path', 'quietanza'))
                     // ->disk('public')
                     // ->directory('bail/bill-attachments')
-                    ->directory(function (Get $get) {
-                        $ownerRecord = $this->getOwnerRecord();
-                        $client = Client::find($ownerRecord->client_id)->denomination;
-                        return "bail/bill-attachments/{$client}_{$ownerRecord->bill_number}";
-                    })
-                    // ->visibility('public')
+                    // ->directory(function (Get $get) {
+                    //     $ownerRecord = $this->getOwnerRecord();
+                    //     $client = Client::find($ownerRecord->client_id)->denomination;
+                    //     return "bail/bill-attachments/{$client}_{$ownerRecord->bill_number}";
+                    // })
+                    // // ->visibility('public')
+                    // ->getUploadedFileNameForStorageUsing(
+                    //     fn ($file, Get $get): string => 'Quietanza_' . $get('receipt_date') . '.' . $file->getClientOriginalExtension()
+                    // )
+                    // cartella e nome comuni a tutti gli allegati della polizza; la quietanza prende il periodo del
+                    // rinnovo, sempre presente, così due rinnovi non si sovrascrivono il file [Ticket 105]
+                    ->directory(fn (): string => Bail::attachmentDirectory($this->getOwnerRecord()->client?->denomination, $this->getOwnerRecord()->bill_number))
                     ->getUploadedFileNameForStorageUsing(
-                        fn ($file, Get $get): string => 'Quietanza_' . $get('receipt_date') . '.' . $file->getClientOriginalExtension()
+                        fn ($file, Get $get): string => Bail::attachmentFileName($this->getOwnerRecord()->client?->denomination, $this->getOwnerRecord()->bill_number, 'Quietanza', [$get('bill_start'), $get('bill_deadline')], $file->getClientOriginalExtension())
                     )
                     ->columnSpan(3)
                     ->extraAttributes(['class' => 'file-upload-with-preview']),
@@ -156,17 +179,25 @@ class BailDetailsRelationManager extends RelationManager
                     ->visible(fn (Get $get) => $get('bail_status') === BailStatus::RELEASED->value),
                 Forms\Components\FileUpload::make('release_path')->label('Attestazione di Svincolo')
                     ->live()
+                    // niente (x): la rimozione chiede sempre conferma e non è disponibile in visualizzazione [Ticket 105]
+                    ->deletable(false)
+                    ->hintAction(ConfirmedFileRemoval::action('release_path', 'attestazione di svincolo'))
                     ->required()
                     // ->disk('public')
                     // ->directory('bail/bill-attachments')
-                    ->directory(function (Get $get) {
-                        $ownerRecord = $this->getOwnerRecord();
-                        $client = Client::find($ownerRecord->client_id)->denomination;
-                        return "bail/bill-attachments/{$client}_{$ownerRecord->bill_number}";
-                    })
-                    // ->visibility('public')
+                    // ->directory(function (Get $get) {
+                    //     $ownerRecord = $this->getOwnerRecord();
+                    //     $client = Client::find($ownerRecord->client_id)->denomination;
+                    //     return "bail/bill-attachments/{$client}_{$ownerRecord->bill_number}";
+                    // })
+                    // // ->visibility('public')
+                    // ->getUploadedFileNameForStorageUsing(
+                    //     fn ($file, Get $get): string => 'Svincolo_' . $get('release_date') . '.' . $file->getClientOriginalExtension()
+                    // )
+                    // cartella e nome comuni a tutti gli allegati della polizza [Ticket 105]
+                    ->directory(fn (): string => Bail::attachmentDirectory($this->getOwnerRecord()->client?->denomination, $this->getOwnerRecord()->bill_number))
                     ->getUploadedFileNameForStorageUsing(
-                        fn ($file, Get $get): string => 'Svincolo_' . $get('release_date') . '.' . $file->getClientOriginalExtension()
+                        fn ($file, Get $get): string => Bail::attachmentFileName($this->getOwnerRecord()->client?->denomination, $this->getOwnerRecord()->bill_number, 'Svincolo', [$get('release_date')], $file->getClientOriginalExtension())
                     )
                     ->columnSpan(3)
                     ->extraAttributes(['class' => 'file-upload-with-preview'])
@@ -174,11 +205,15 @@ class BailDetailsRelationManager extends RelationManager
                 Forms\Components\Actions::make([
                     \Filament\Forms\Components\Actions\Action::make('view_release')
                         // ->label('Visualizza')
-                        ->label('Quietanza')
-                        ->tooltip('Visualizza quietanza')
+                        // ->label('Quietanza')
+                        // ->tooltip('Visualizza quietanza')
+                        // apre l'attestazione di svincolo, non la quietanza [Ticket 105]
+                        ->label('Svincolo')
+                        ->tooltip('Visualizza attestazione di svincolo')
                         ->icon('heroicon-o-eye')
                         // ->url(fn($record): ?string => $record && $record->attachment_path ? Storage::url($record->attachment_path) : null)
-                        ->url(fn($record): ?string => $record && $record->attachment_path ? Storage::temporaryUrl($record->attachment_path,now()->addMinutes(1)) : null)
+                        // ->url(fn($record): ?string => $record && $record->attachment_path ? Storage::temporaryUrl($record->attachment_path,now()->addMinutes(1)) : null)
+                        ->url(fn($record): ?string => $record && $record->release_path ? Storage::temporaryUrl($record->release_path,now()->addMinutes(1)) : null)
                         ->openUrlInNewTab()
                         ->hidden(fn ($record) => !$record || !$record->release_path),
                 ])

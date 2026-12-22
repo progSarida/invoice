@@ -158,28 +158,36 @@ class ViewBail extends ViewRecord
                 ->color('info')
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(fn() => $previousSBail !== null)
-                ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $previousSBail->id]))),
+                // ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $previousSBail->id]))),
+                // lo scorrimento resta in visualizzazione: prima portava alla modifica [Ticket 105]
+                ->action(fn() => $this->redirect(BailResource::getUrl('view', ['record' => $previousSBail->id]))),
 
             Actions\Action::make('next_s_bail')
                 ->label('Inizio succ.')
                 ->color('info')
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(fn() => $nextSBail !== null)
-                ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $nextSBail->id]))),
+                // ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $nextSBail->id]))),
+                // lo scorrimento resta in visualizzazione: prima portava alla modifica [Ticket 105]
+                ->action(fn() => $this->redirect(BailResource::getUrl('view', ['record' => $nextSBail->id]))),
 
             Actions\Action::make('previous_d_bail')
                 ->label('Scadenza prec.')
                 ->color('gray')
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(fn() => $previousDBail !== null)
-                ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $previousDBail->id]))),
+                // ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $previousDBail->id]))),
+                // lo scorrimento resta in visualizzazione: prima portava alla modifica [Ticket 105]
+                ->action(fn() => $this->redirect(BailResource::getUrl('view', ['record' => $previousDBail->id]))),
 
             Actions\Action::make('next_d_bail')
                 ->label('Scadenza succ.')
                 ->color('gray')
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(fn() => $nextDBail !== null)
-                ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $nextDBail->id]))),
+                // ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $nextDBail->id]))),
+                // lo scorrimento resta in visualizzazione: prima portava alla modifica [Ticket 105]
+                ->action(fn() => $this->redirect(BailResource::getUrl('view', ['record' => $nextDBail->id]))),
 
             Actions\EditAction::make(),
         ];

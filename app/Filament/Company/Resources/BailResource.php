@@ -1,6 +1,7 @@
 <?php
 namespace App\Filament\Company\Resources;
 
+use App\Filament\Support\ConfirmedFileRemoval;
 use App\Filament\Support\SearchLabel;
 use App\Enums\BailType;
 use App\Enums\TaxType;
@@ -487,7 +488,8 @@ class BailResource extends Resource
                     ->nullable(),
                 Forms\Components\TextInput::make('bill_number')->label('Numero Polizza')
                     ->required()
-                    ->extraInputAttributes(['class' => 'text-center'])
+                    // ->extraInputAttributes(['class' => 'text-center'])
+                    ->extraInputAttributes(['class' => 'text-right'])                    // allineato a destra [Ticket 105]
                     ->maxLength(255)
                     ->columnSpan(2),
                 Forms\Components\DatePicker::make('bill_date')->label('Data Polizza')
@@ -511,7 +513,9 @@ class BailResource extends Resource
                     ->extraInputAttributes(['class' => 'text-right'])
                     ->columnSpan(1),
                 Forms\Components\TextInput::make('first_premium')
-                    ->label(fn (Get $get) => $get('bail_type') == BailType::BAIL->value ? 'Importo Premio iniziale' : 'Importo Premio')
+                    // ->label(fn (Get $get) => $get('bail_type') == BailType::BAIL->value ? 'Importo Premio iniziale' : 'Importo Premio')
+                    // cauzioni definitive e provvisorie hanno premio iniziale e premio per rinnovo [Ticket 105]
+                    ->label(fn (Get $get) => BailType::tryFrom((string) $get('bail_type'))?->isBail() ? 'Importo Premio iniziale' : 'Importo Premio')
                     ->columnSpan(2)
                     ->required()
                     // ->numeric()
@@ -532,7 +536,8 @@ class BailResource extends Resource
                 Forms\Components\TextInput::make('renewal_premium')->label('Importo premio per rinnovo')
                     ->columnSpan(3)
                     ->required()
-                    ->visible(fn (Get $get) => $get('bail_type') == BailType::BAIL->value)
+                    // ->visible(fn (Get $get) => $get('bail_type') == BailType::BAIL->value)
+                    ->visible(fn (Get $get) => (bool) BailType::tryFrom((string) $get('bail_type'))?->isBail())
                     // ->numeric()
                     ->live(onBlur: true)
                     ->debounce(3000)
@@ -550,15 +555,24 @@ class BailResource extends Resource
                     ->prefix('€'),
                 Placeholder::make('')
                     ->label('')
-                    ->visible(fn (Get $get) => $get('bail_type') == BailType::INSURANCE->value)
+                    // ->visible(fn (Get $get) => $get('bail_type') == BailType::INSURANCE->value)
+                    ->visible(fn (Get $get) => !BailType::tryFrom((string) $get('bail_type'))?->isBail())
                     ->columnSpan(2),
                 Forms\Components\FileUpload::make('bill_attachment_path')->label('Allegato Polizza')
                     ->live()
+                    // niente (x): la rimozione chiede sempre conferma e non è disponibile in visualizzazione [Ticket 105]
+                    ->deletable(false)
+                    ->hintAction(ConfirmedFileRemoval::action('bill_attachment_path', 'allegato polizza'))
                     // ->disk('public')
-                    ->directory('bail/bill-attachments')
+                    // ->directory('bail/bill-attachments')
                     // ->visibility('public')
+                    // ->getUploadedFileNameForStorageUsing(
+                    //     fn ($file, Get $get): string => Client::find($get('client_id'))->denomination . '_' . $get('bill_number') . '_Polizza.' . $file->getClientOriginalExtension()
+                    // )
+                    // cartella e nome comuni a tutti gli allegati della polizza [Ticket 105]
+                    ->directory(fn (Get $get): string => Bail::attachmentDirectory(Client::find($get('client_id'))?->denomination, $get('bill_number')))
                     ->getUploadedFileNameForStorageUsing(
-                        fn ($file, Get $get): string => Client::find($get('client_id'))->denomination . '_' . $get('bill_number') . '_Polizza.' . $file->getClientOriginalExtension()
+                        fn ($file, Get $get): string => Bail::attachmentFileName(Client::find($get('client_id'))?->denomination, $get('bill_number'), 'Polizza', [], $file->getClientOriginalExtension())
                     )
                     ->columnSpan(4)
                     ->extraAttributes(['class' => 'file-upload-with-preview']),
@@ -576,11 +590,19 @@ class BailResource extends Resource
                 ->columnSpan(2),
                 Forms\Components\FileUpload::make('condition_attachment_path')->label('Allegato Condizioni')
                     ->live()
+                    // niente (x): la rimozione chiede sempre conferma e non è disponibile in visualizzazione [Ticket 105]
+                    ->deletable(false)
+                    ->hintAction(ConfirmedFileRemoval::action('condition_attachment_path', 'allegato condizioni'))
                     // ->disk('public')
-                    ->directory('bail/bill-attachments')
+                    // ->directory('bail/bill-attachments')
                     // ->visibility('public')
+                    // ->getUploadedFileNameForStorageUsing(
+                    //     fn ($file, Get $get): string => Client::find($get('client_id'))->denomination . '_' . $get('bill_number') . '_Condizioni.' . $file->getClientOriginalExtension()
+                    // )
+                    // cartella e nome comuni a tutti gli allegati della polizza [Ticket 105]
+                    ->directory(fn (Get $get): string => Bail::attachmentDirectory(Client::find($get('client_id'))?->denomination, $get('bill_number')))
                     ->getUploadedFileNameForStorageUsing(
-                        fn ($file, Get $get): string => Client::find($get('client_id'))->denomination . '_' . $get('bill_number') . '_Condizioni.' . $file->getClientOriginalExtension()
+                        fn ($file, Get $get): string => Bail::attachmentFileName(Client::find($get('client_id'))?->denomination, $get('bill_number'), 'Condizioni', [], $file->getClientOriginalExtension())
                     )
                     ->columnSpan(4)
                     ->extraAttributes(['class' => 'file-upload-with-preview']),
@@ -748,7 +770,12 @@ class BailResource extends Resource
                             $deadline = \Carbon\Carbon::parse($detail->bill_deadline);
                             $today = \Carbon\Carbon::today();
                             $daysRemaining = $today->diffInDays($deadline, false);
-                            return $daysRemaining >= 0 ? $daysRemaining : ($detail->release_date ? 'Scaduta' : 'Scaduta e non svincolata');
+                            // return $daysRemaining >= 0 ? $daysRemaining : ($detail->release_date ? 'Scaduta' : 'Scaduta e non svincolata');
+                            // solo la cauzione definitiva resta in essere fino allo svincolo: assicurazioni e cauzioni provvisorie sono solo scadute [Ticket 105]
+                            if ($daysRemaining >= 0) {
+                                return $daysRemaining;
+                            }
+                            return ($record->bail_type?->requiresRelease() && !$detail->release_date) ? 'Scaduta e non svincolata' : 'Scaduta';
                         } catch (\Exception $e) {
                             \Illuminate\Support\Facades\Log::error('Errore nel calcolo dei giorni rimanenti: ' . $e->getMessage());
                             return 'Errore';
@@ -764,7 +791,8 @@ class BailResource extends Resource
                 Tables\Filters\SelectFilter::make('bail_type')
                     ->options(\App\Enums\BailType::class)
                     ->multiple()
-                    ->label('Tipo')
+                    // ->label('Tipo')
+                    ->label('Tipo polizza')                                                 // [Ticket 105]
                     ->columnSpan(['default' => 'full', 'lg' => 2])
                     ->query(function (Builder $query, array $data) {
                         if (!empty($data['values'])) {
@@ -785,11 +813,23 @@ class BailResource extends Resource
                             return $query;
                         }
 
-                        return $query->whereHas('lastDetail', function (Builder $subQuery) use ($data) {
-                            $subQuery->where('bill_deadline', '>=', $data['selected_date'])
-                                ->orWhere(function ($q) use ($data) {
-                                    $q->where('bill_deadline', '<', $data['selected_date'])
-                                        ->whereNull('release_date');
+                        // return $query->whereHas('lastDetail', function (Builder $subQuery) use ($data) {
+                        //     $subQuery->where('bill_deadline', '>=', $data['selected_date'])
+                        //         ->orWhere(function ($q) use ($data) {
+                        //             $q->where('bill_deadline', '<', $data['selected_date'])
+                        //                 ->whereNull('release_date');
+                        //         });
+                        // });
+
+                        // attive: non ancora scadute alla data oppure, solo per le cauzioni definitive, scadute ma non
+                        // svincolate. Assicurazioni e cauzioni provvisorie scadute non sono attive [Ticket 105]
+                        return $query->where(function (Builder $query) use ($data) {
+                            $query->whereHas('lastDetail', fn (Builder $subQuery) => $subQuery->where('bill_deadline', '>=', $data['selected_date']))
+                                ->orWhere(function (Builder $query) use ($data) {
+                                    $query->where('bail_type', BailType::BAIL->value)
+                                        ->whereHas('lastDetail', fn (Builder $subQuery) => $subQuery
+                                            ->where('bill_deadline', '<', $data['selected_date'])
+                                            ->whereNull('release_date'));
                                 });
                         });
                     }),
@@ -838,8 +878,8 @@ class BailResource extends Resource
 
                                 return \App\Models\Agency::where('insurance_id', $insuranceId)
                                     ->pluck('name', 'id');
-                            })
-                            ->disabled(fn (Forms\Get $get) => !$get('insurance_id')),
+                            }),
+                            // ->disabled(fn (Forms\Get $get) => !$get('insurance_id')),             // utilizzabile anche senza compagnia [Ticket 105]
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
@@ -914,8 +954,12 @@ class BailResource extends Resource
                                         ->orWhere('bail_status', '!=', 'payed');
                                     }),
 
+                                // 'expired_not_released' => $subQuery->where('bill_deadline', '<', $now)
+                                //     ->whereNull('release_date'), // Assicurati che release_date sia in bail_details
+                                // lo svincolo riguarda solo le cauzioni definitive [Ticket 105]
                                 'expired_not_released' => $subQuery->where('bill_deadline', '<', $now)
-                                    ->whereNull('release_date'), // Assicurati che release_date sia in bail_details
+                                    ->whereNull('release_date') // Assicurati che release_date sia in bail_details
+                                    ->whereHas('bail', fn (Builder $bailQuery) => $bailQuery->where('bail_type', BailType::BAIL->value)),
 
                                 default => $subQuery,
                             };
