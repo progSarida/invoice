@@ -10,6 +10,7 @@ use Filament\Forms;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -24,6 +25,15 @@ class BailDetailsRelationManager extends RelationManager
     protected static ?string $title = 'Storico polizza';
 
     protected static ?string $modelLabel = 'Rinnovo polizza';
+
+    // stati con pagamento avvenuto, che abilitano il campo 'In data' [Ticket 318]
+    // (lo stato arriva come stringa dal form o come enum dal record)
+    protected static function isPaidStatus($state): bool
+    {
+        $status = $state instanceof BailStatus ? $state : BailStatus::tryFrom((string) $state);
+
+        return in_array($status, [BailStatus::PAYED, BailStatus::RELEASED], true);
+    }
 
     public function form(Form $form): Form
     {
@@ -124,10 +134,21 @@ class BailDetailsRelationManager extends RelationManager
                     ->columnSpan(2)
                     ->live()
                     ->options(\App\Enums\BailStatus::class)
+                    // 'In data' si attiva con Pagata o Svincolata (proponendo oggi se vuota) e si svuota con gli altri stati [Ticket 318]
+                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                        if (! self::isPaidStatus($state)) {
+                            $set('pay_date', null);
+                        } elseif (blank($get('pay_date'))) {
+                            $set('pay_date', now()->toDateString());
+                        }
+                    })
                     ->nullable(),
                 Forms\Components\DatePicker::make('pay_date')->label('In Data')
                     ->extraInputAttributes(['class' => 'text-center'])
                     ->columnSpan(2)
+                    // attiva solo con Pagata o Svincolata; salvata anche da disattivata, così lo svuotamento arriva al database [Ticket 318]
+                    ->disabled(fn (Get $get): bool => ! self::isPaidStatus($get('bail_status')))
+                    ->dehydrated()
                     ->nullable(),
 
                 Forms\Components\DatePicker::make('receipt_date')->label('Data Quietanza')
