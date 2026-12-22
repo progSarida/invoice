@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use App\Responses\SsoLogoutResponse;
+use Filament\Events\TenantSet;
 use Filament\Forms\Components\FileUpload;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Filament\Http\Responses\Auth\LogoutResponse;
 use Illuminate\Support\Facades\Config;
@@ -30,6 +33,17 @@ class AppServiceProvider extends ServiceProvider
         // L'helper Number ha una lingua propria, fissata a 'en' dal framework: senza questa riga
         // i conteggi in calce alle tabelle di Filament separano le migliaia con la virgola
         Number::useLocale(Config::get('app.locale'));
+
+        // memorizza l'ultima azienda usata, per riaprirla al prossimo ingresso nel pannello aziende [Ticket 236]
+        // (l'evento scatta a ogni richiesta del pannello: si scrive solo quando l'azienda cambia)
+        Event::listen(TenantSet::class, function (TenantSet $event): void {
+            $user = $event->getUser();
+            $companyId = $event->getTenant()->getKey();
+
+            if ($user instanceof User && (int) $user->latest_company_id !== (int) $companyId) {
+                $user->forceFill(['latest_company_id' => $companyId])->saveQuietly();
+            }
+        });
 
         FileUpload::configureUsing(function (FileUpload $component): void {
 

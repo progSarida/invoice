@@ -19,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
              Request::HEADER_X_FORWARDED_PORT |
              Request::HEADER_X_FORWARDED_PROTO |
              Request::HEADER_X_FORWARDED_AWS_ELB);
+
+        // utenti non autenticati al login SSO (app login) da qualunque pannello: senza questa riga il pannello aziende
+        // cerca la rotta 'login', che non esiste, e va in errore 500 invece di rimandare al login [Ticket 236]
+        $middleware->redirectGuestsTo(fn () => route('sso.login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
