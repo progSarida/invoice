@@ -942,7 +942,9 @@ class BailResource extends Resource
                         }
 
                         return $query->whereHas('lastDetail', function (Builder $subQuery) use ($data) {
-                            $now = now();
+                            // $now = now();
+                            // scaduta solo dal giorno dopo la scadenza, come 'Giorni rimanenti' (0 il giorno della scadenza) [Ticket 317]
+                            $now = today();
 
                             return match ($data['value']) {
                                 'expired' => $subQuery->where('bill_deadline', '<', $now),

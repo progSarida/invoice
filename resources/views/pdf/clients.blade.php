@@ -68,6 +68,8 @@
                         'union' => 'Unione',
                         'federation' => 'Federazione',
                         'province' => 'Provincia',
+                        'other_private' => 'Altro (privato)',               // [Ticket 317]
+                        'other_public' => 'Altro (PA)',                     // [Ticket 317]
                     ],
                 ];
             @endphp
