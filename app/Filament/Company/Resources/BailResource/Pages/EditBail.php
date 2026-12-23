@@ -9,6 +9,7 @@ use App\Models\Insurance;
 use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Str;
 
 class EditBail extends EditRecord
 {
@@ -181,6 +182,19 @@ class EditBail extends EditRecord
                 ->visible(fn() => $nextDBail !== null)
                 ->action(fn() => $this->redirect(BailResource::getUrl('edit', ['record' => $nextDBail->id]))),
         ];
+    }
+
+    // dopo il salvataggio i file possono essere stati rinominati (numero o cliente cambiati): il form riprende i
+    // percorsi aggiornati, altrimenti un nuovo salvataggio riscriverebbe quelli vecchi [Ticket 229]
+    // (solo i due campi: refreshFormData() riempirebbe di nuovo tutto il form, ripassando i premi già formattati
+    // dal formatStateUsing, che va in errore; lo stato di FileUpload è [uuid => percorso])
+    protected function afterSave(): void
+    {
+        $this->record->refresh();
+        foreach (['bill_attachment_path', 'condition_attachment_path'] as $field) {
+            $path = $this->record->{$field};
+            $this->data[$field] = filled($path) ? [(string) Str::uuid() => $path] : [];
+        }
     }
 
     protected function getFormActions(): array

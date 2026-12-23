@@ -74,6 +74,7 @@
                         'tosap' => 'Tassa per l\'Occupazione del Suolo Pubblico',
                     ],
                     'bail_status' => [
+                        'to_pay' => 'Da pagare',                                    // [Ticket 229]
                         'payed' => 'Pagata',
                         'not_payed' => 'Non pagata',
                         'released' => 'Svincolata',

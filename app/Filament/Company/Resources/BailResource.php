@@ -905,14 +905,22 @@ class BailResource extends Resource
                 //         }
                 //     }),
                 Tables\Filters\SelectFilter::make('bail_status')
-                    ->options(\App\Enums\BailStatus::class)
+                    // ->options(\App\Enums\BailStatus::class)
+                    // stati di pagamento selezionabili più 'Svincolata', che ora è la data di svincolo del rinnovo [Ticket 229]
+                    ->options(\App\Enums\BailStatus::paymentOptions() + [\App\Enums\BailStatus::RELEASED->value => \App\Enums\BailStatus::RELEASED->getLabel()])
                     ->label('Stato')
                     ->columnSpan(['default' => 'full', 'lg' => 3])
                     ->query(function (Builder $query, array $data) {
                         if (!empty($data['value'])) {
                             // Utilizziamo doveHas per entrare nella relazione lastDetail
                             $query->whereHas('lastDetail', function (Builder $subQuery) use ($data) {
-                                $subQuery->where('bail_status', $data['value']);
+                                // $subQuery->where('bail_status', $data['value']);
+                                // Svincolata = data di svincolo presente, qualunque sia lo stato di pagamento [Ticket 229]
+                                if ($data['value'] === \App\Enums\BailStatus::RELEASED->value) {
+                                    $subQuery->whereNotNull('release_date');
+                                } else {
+                                    $subQuery->where('bail_status', $data['value']);
+                                }
                             });
                         }
                     }),

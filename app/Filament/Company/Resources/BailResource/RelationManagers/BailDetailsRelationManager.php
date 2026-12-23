@@ -5,6 +5,7 @@ namespace App\Filament\Company\Resources\BailResource\RelationManagers;
 use App\Enums\BailStatus;
 use App\Filament\Support\ConfirmedFileRemoval;
 use App\Models\Bail;
+use App\Models\BailDetail;
 use App\Models\Client;
 use Filament\Forms;
 use Filament\Forms\Components\Placeholder;
@@ -32,7 +33,24 @@ class BailDetailsRelationManager extends RelationManager
     {
         $status = $state instanceof BailStatus ? $state : BailStatus::tryFrom((string) $state);
 
-        return in_array($status, [BailStatus::PAYED, BailStatus::RELEASED], true);
+        // return in_array($status, [BailStatus::PAYED, BailStatus::RELEASED], true);
+        // lo svincolo non è più uno stato di pagamento [Ticket 229]
+        return $status === BailStatus::PAYED;
+    }
+
+    /**
+     * Senza la spunta 'Svincolata' data e attestazione di svincolo vengono svuotate (i campi nascosti non arrivano
+     * al salvataggio); la spunta non è una colonna, si ricava dalla data di svincolo [Ticket 229]
+     */
+    protected static function applyReleaseCheckbox(array $data): array
+    {
+        if (empty($data['is_released'])) {
+            $data['release_date'] = null;
+            $data['release_path'] = null;
+        }
+        unset($data['is_released']);
+
+        return $data;
     }
 
     public function form(Form $form): Form
@@ -133,7 +151,11 @@ class BailDetailsRelationManager extends RelationManager
                 Forms\Components\Select::make('bail_status')->label('Stato Pagamento')
                     ->columnSpan(2)
                     ->live()
-                    ->options(\App\Enums\BailStatus::class)
+                    // ->options(\App\Enums\BailStatus::class)
+                    // solo Da pagare / Pagata, obbligatorio; un nuovo rinnovo parte da pagare [Ticket 229]
+                    ->options(BailStatus::paymentOptions())
+                    ->required()
+                    ->default(BailStatus::TO_PAY->value)
                     // 'In data' si attiva con Pagata o Svincolata (proponendo oggi se vuota) e si svuota con gli altri stati [Ticket 318]
                     ->afterStateUpdated(function ($state, Get $get, Set $set) {
                         if (! self::isPaidStatus($state)) {
@@ -141,15 +163,17 @@ class BailDetailsRelationManager extends RelationManager
                         } elseif (blank($get('pay_date'))) {
                             $set('pay_date', now()->toDateString());
                         }
-                    })
-                    ->nullable(),
+                    }),
+                    // ->nullable(),                                                // in Filament nullable() annulla required() [Ticket 229]
                 Forms\Components\DatePicker::make('pay_date')->label('In Data')
                     ->extraInputAttributes(['class' => 'text-center'])
                     ->columnSpan(2)
                     // attiva solo con Pagata o Svincolata; salvata anche da disattivata, così lo svuotamento arriva al database [Ticket 318]
                     ->disabled(fn (Get $get): bool => ! self::isPaidStatus($get('bail_status')))
                     ->dehydrated()
-                    ->nullable(),
+                    // obbligatoria se la polizza è pagata [Ticket 229]
+                    ->required(fn (Get $get): bool => self::isPaidStatus($get('bail_status'))),
+                    // ->nullable(),                                                // in Filament nullable() annulla required() [Ticket 229]
 
                 Forms\Components\DatePicker::make('receipt_date')->label('Data Quietanza')
                     ->extraInputAttributes(['class' => 'text-center'])
@@ -193,11 +217,45 @@ class BailDetailsRelationManager extends RelationManager
                 ])
                 ->columnSpan(1),
 
+                // svincolo separato dallo stato di pagamento: la spunta mostra data e attestazione di svincolo [Ticket 229]
+                Forms\Components\Checkbox::make('is_released')
+                    ->label('Svincolata')
+                    ->live()
+                    ->columnSpanFull()
+                    ->afterStateHydrated(fn (Forms\Components\Checkbox $component, ?BailDetail $record) => $component->state(filled($record?->release_date)))
+                    // togliendo la spunta prima di salvare uno svincolo nuovo si svuotano i campi appena compilati
+                    ->afterStateUpdated(function ($state, Set $set) {
+                        if (! $state) {
+                            $set('release_date', null);
+                            $set('release_path', null);
+                        }
+                    })
+                    // svincolo già salvato: la spunta si toglie solo con 'Annulla svincolo', che chiede conferma
+                    ->disabled(fn (Get $get, ?BailDetail $record): bool => filled($record?->release_date) && filled($get('release_date')))
+                    ->dehydrated()
+                    ->hintAction(
+                        \Filament\Forms\Components\Actions\Action::make('cancel_release')
+                            ->label('Annulla svincolo')
+                            ->icon('heroicon-o-trash')
+                            ->color('danger')
+                            ->requiresConfirmation()
+                            ->modalHeading('Annulla svincolo')
+                            ->modalDescription('Data e attestazione di svincolo verranno tolte definitivamente al salvataggio. Vuoi procedere?')
+                            ->modalSubmitActionLabel('Annulla svincolo')
+                            ->visible(fn (Get $get, ?BailDetail $record, string $operation): bool => $operation === 'edit' && filled($record?->release_date) && filled($get('release_date')))
+                            ->action(function (Set $set) {
+                                $set('is_released', false);
+                                $set('release_date', null);
+                                $set('release_path', null);
+                            })
+                    ),
+
                 Forms\Components\DatePicker::make('release_date')->label('Data Svincolo')
                     ->extraInputAttributes(['class' => 'text-center'])
                     ->columnSpan(2)
                     ->required()
-                    ->visible(fn (Get $get) => $get('bail_status') === BailStatus::RELEASED->value),
+                    // ->visible(fn (Get $get) => $get('bail_status') === BailStatus::RELEASED->value),
+                    ->visible(fn (Get $get): bool => (bool) $get('is_released')),                                // [Ticket 229]
                 Forms\Components\FileUpload::make('release_path')->label('Attestazione di Svincolo')
                     ->live()
                     // niente (x): la rimozione chiede sempre conferma e non è disponibile in visualizzazione [Ticket 105]
@@ -222,7 +280,8 @@ class BailDetailsRelationManager extends RelationManager
                     )
                     ->columnSpan(3)
                     ->extraAttributes(['class' => 'file-upload-with-preview'])
-                    ->visible(fn (Get $get) => $get('bail_status') === BailStatus::RELEASED->value),
+                    // ->visible(fn (Get $get) => $get('bail_status') === BailStatus::RELEASED->value),
+                    ->visible(fn (Get $get): bool => (bool) $get('is_released')),                                // [Ticket 229]
                 Forms\Components\Actions::make([
                     \Filament\Forms\Components\Actions\Action::make('view_release')
                         // ->label('Visualizza')
@@ -259,6 +318,10 @@ class BailDetailsRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('bail_status')
                     ->label('Stato')
                     ->formatStateUsing(fn ($state) => $state?->getLabel() ?? 'N/A'),
+                // lo svincolo non è più uno stato: colonna a parte con la data [Ticket 229]
+                Tables\Columns\TextColumn::make('release_date')
+                    ->label('Svincolata il')
+                    ->date('d/m/Y'),
             ])
             ->defaultSort('bill_start', 'desc')
             ->filters([
@@ -266,13 +329,15 @@ class BailDetailsRelationManager extends RelationManager
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()
-                    ->modalHeading('Crea rinnovo polizza'),
+                    ->modalHeading('Crea rinnovo polizza')
+                    ->mutateFormDataUsing(fn (array $data): array => self::applyReleaseCheckbox($data)),        // [Ticket 229]
             ])
             ->actions([
                 Tables\Actions\ViewAction::make()
                     ->modalHeading('Visualizza rinnovo polizza'),
                 Tables\Actions\EditAction::make()
-                    ->modalHeading('Modifica rinnovo polizza'),
+                    ->modalHeading('Modifica rinnovo polizza')
+                    ->mutateFormDataUsing(fn (array $data): array => self::applyReleaseCheckbox($data)),        // [Ticket 229]
                 Tables\Actions\DeleteAction::make(),
             ])
             ->bulkActions([

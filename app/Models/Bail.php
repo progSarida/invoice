@@ -4,7 +4,9 @@ namespace App\Models;
 use App\Enums\BailStatus;
 use App\Enums\BailType;
 use App\Enums\TaxType;
+use App\Support\BailAttachmentRenamer;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Bail extends Model
 {
@@ -226,6 +228,13 @@ class Bail extends Model
             //     else { $existR->update($dataR); }
             // }
             // else if($existR) { $existR->delete(); }
+
+            // cambiati numero o cliente: i file della polizza e dei rinnovi prendono il nome nuovo; dopo
+            // l'aggiornamento degli Allegati qui sopra, che usa ancora i percorsi caricati nel modello [Ticket 229]
+            // (solo a salvataggio confermato: se una transazione venisse annullata, i file spostati non tornerebbero indietro)
+            if (! $bail->wasRecentlyCreated && $bail->wasChanged(['bill_number', 'client_id'])) {
+                DB::afterCommit(fn () => BailAttachmentRenamer::renameForBail($bail->id));
+            }
 
         });
 
