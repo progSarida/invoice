@@ -15,6 +15,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\MenuItem;
+use Filament\Navigation\NavigationBuilder;
 use Filament\Navigation\NavigationGroup;
 use Filament\Pages;
 use Filament\Panel;
@@ -109,6 +110,13 @@ class CompanyPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::STYLES_AFTER,
                 fn (): string => view('filament.styles.compact-repeater')->render()
+            )
+            // Menù ad albero [Ticket 301]: la navigazione di Filament resta vuota e la barra laterale mostra
+            // l'albero di 'Organizza menù' (menu_nodes); i navigationGroups sopra servono ancora per le pagine non collocate
+            ->navigation(fn (NavigationBuilder $builder): NavigationBuilder => $builder)
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_NAV_END,
+                fn (): string => view('filament.navigation.menu-tree')->render()
             )
             ->globalSearchKeyBindings(['f9']);
     }

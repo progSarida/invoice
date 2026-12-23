@@ -12,6 +12,7 @@ use Filament\Widgets;
 use Filament\PanelProvider;
 use Filament\Facades\Filament;
 use Filament\Navigation\MenuItem;
+use Filament\Navigation\NavigationBuilder;
 use Filament\Support\Colors\Color;
 use Filament\Navigation\NavigationGroup;
 use Filament\Http\Middleware\Authenticate;
@@ -106,6 +107,13 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::TOPBAR_END,
                 fn (): string => view('filament.topbar.ticket-button')->render()
+            )
+            // Menù ad albero [Ticket 301]: la navigazione di Filament resta vuota e la barra laterale mostra
+            // l'albero di 'Organizza menù' (menu_nodes); i navigationGroups sopra servono ancora per le pagine non collocate
+            ->navigation(fn (NavigationBuilder $builder): NavigationBuilder => $builder)
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_NAV_END,
+                fn (): string => view('filament.navigation.menu-tree')->render()
             );
     }
 }
