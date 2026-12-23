@@ -772,6 +772,10 @@ class BailResource extends Resource
                             $daysRemaining = $today->diffInDays($deadline, false);
                             // return $daysRemaining >= 0 ? $daysRemaining : ($detail->release_date ? 'Scaduta' : 'Scaduta e non svincolata');
                             // solo la cauzione definitiva resta in essere fino allo svincolo: assicurazioni e cauzioni provvisorie sono solo scadute [Ticket 105]
+                            // svincolata: lo si indica sempre, prima o dopo la scadenza, al posto dei giorni o di 'Scaduta' [Ticket 230]
+                            if ($detail->release_date) {
+                                return 'Svincolata';
+                            }
                             if ($daysRemaining >= 0) {
                                 return $daysRemaining;
                             }
@@ -946,14 +950,26 @@ class BailResource extends Resource
                             // scaduta solo dal giorno dopo la scadenza, come 'Giorni rimanenti' (0 il giorno della scadenza) [Ticket 317]
                             $now = today();
 
+                            // le polizze svincolate non sono più scadenze da seguire: escluse da tutte le opzioni [Ticket 230]
+                            $subQuery->whereNull('release_date');
+
                             return match ($data['value']) {
                                 'expired' => $subQuery->where('bill_deadline', '<', $now),
 
+                                // 'expired_not_paid' => $subQuery->where('bill_deadline', '<', $now)
+                                //     ->where(function($q) {
+                                //         // Verifica che non sia pagato (controlla il tuo enum o la data)
+                                //         $q->whereNull('pay_date')
+                                //         ->orWhere('bail_status', '!=', 'payed');
+                                //     }),
+                                // ultimo periodo scaduto e non pagato oppure cauzione definitiva scaduta e non svincolata: resta
+                                // in essere, quindi il premio del periodo successivo è dovuto e non risulta pagato [Ticket 230]
                                 'expired_not_paid' => $subQuery->where('bill_deadline', '<', $now)
                                     ->where(function($q) {
                                         // Verifica che non sia pagato (controlla il tuo enum o la data)
                                         $q->whereNull('pay_date')
-                                        ->orWhere('bail_status', '!=', 'payed');
+                                        ->orWhere('bail_status', '!=', 'payed')
+                                        ->orWhereHas('bail', fn (Builder $bailQuery) => $bailQuery->where('bail_type', BailType::BAIL->value));
                                     }),
 
                                 // 'expired_not_released' => $subQuery->where('bill_deadline', '<', $now)
