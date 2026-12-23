@@ -4,6 +4,7 @@ namespace App\Filament\Company\Resources\PassiveInvoiceResource\RelationManagers
 
 use App\Enums\PaymentType;
 use App\Enums\PiValidationStatus;
+use App\Filament\Company\Resources\PassivePaymentResource;
 use App\Models\PassivePayment;
 use App\Models\PiValidation;
 use App\Services\CurrencyService;
@@ -153,6 +154,10 @@ class PassivePaymentsRelationManager extends RelationManager
                     ->columnSpan(1),
                 Forms\Components\Textarea::make('note')->label('Note')
                     ->columnSpanFull(),
+                // allegato del pagamento: fornitore e fattura sono quelli della scheda [Ticket 295]
+                ...PassivePaymentResource::attachmentComponents(
+                    fn (Forms\Get $get): array => [$this->getOwnerRecord()->supplier_id, $this->getOwnerRecord()->id, $get('payment_date')]
+                ),
                 //
                 Forms\Components\DatePicker::make('registration_date')
                     ->label('Data registrazione')
@@ -224,6 +229,7 @@ class PassivePaymentsRelationManager extends RelationManager
                     ->label('Registrato da')
                     ->getStateUsing(fn ($record) => optional($record->registrationUser)->name ?? 'Nessun utente')
                     ->sortable(),
+                PassivePaymentResource::attachmentColumn(),                             // [Ticket 295]
                 Tables\Columns\ToggleColumn::make('validated')
                     ->label('Validato')
                     ->sortable()
@@ -285,6 +291,24 @@ class PassivePaymentsRelationManager extends RelationManager
                     ->modalHeading('Modifica pagamento')
                     ->visible(fn ($record) => !$record->validated && Auth::user()?->can('update', PassivePayment::class))
                     ->modalWidth('6xl'),
+                // pagamento validato (non più modificabile) ancora senza allegato: si può solo aggiungerlo [Ticket 295]
+                Tables\Actions\Action::make('attach')
+                    ->label('Allegato')
+                    ->icon('heroicon-o-paper-clip')
+                    ->visible(fn (PassivePayment $record) => $record->validated && blank($record->attachment_path) && Auth::user()?->can('update', PassivePayment::class))
+                    ->modalHeading('Allega documento al pagamento')
+                    ->modalSubmitActionLabel('Salva')
+                    ->form([
+                        PassivePaymentResource::attachmentUpload(
+                            fn (?Model $record): array => [$record?->supplier_id, $record?->passive_invoice_id, $record?->payment_date]
+                        )
+                            ->required()
+                            ->columnSpanFull(),
+                    ])
+                    ->action(function (PassivePayment $record, array $data) {
+                        $record->update(['attachment_path' => $data['attachment_path']]);
+                        Notification::make()->title('Allegato salvato')->success()->send();
+                    }),
                 // Rimette il pagamento tra gli anticipati del fornitore (corregge un collegamento sbagliato senza eliminarlo)
                 Tables\Actions\Action::make('unlink')
                     ->label('Scollega')

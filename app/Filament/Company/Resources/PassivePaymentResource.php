@@ -28,6 +28,8 @@ use Filament\Support\Enums\MaxWidth;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Support\Facades\Auth;
+use App\Filament\Support\ConfirmedFileRemoval;
+use Illuminate\Support\Facades\Storage;
 
 class PassivePaymentResource extends Resource
 {
@@ -324,6 +326,7 @@ class PassivePaymentResource extends Resource
                     ->columnSpan(1),
                 Forms\Components\Textarea::make('note')->label('Note')
                     ->columnSpanFull(),
+                ...static::attachmentComponents(),                                         // allegato del pagamento [Ticket 295]
                 //
                 Forms\Components\DatePicker::make('registration_date')
                     ->label('Data registrazione')
@@ -463,6 +466,7 @@ class PassivePaymentResource extends Resource
 
                 //         $record->save();
                 //     }),
+                static::attachmentColumn(),                                                 // [Ticket 295]
                 Tables\Columns\IconColumn::make('validated')
                     ->label('Validato')
                     ->boolean()
@@ -823,6 +827,76 @@ class PassivePaymentResource extends Resource
             'edit' => Pages\EditPassivePayment::route('/{record}/edit'),
             'view' => Pages\ViewPassivePayment::route('/{record}'),
         ];
+    }
+
+    /**
+     * Campo dell'allegato del pagamento, usato qui e nella scheda Pagamenti della fattura passiva [Ticket 295].
+     * $resolveContext restituisce [fornitore, fattura, data pagamento] per cartella e nome del file; di default li prende dal form.
+     * L'allegato si può aggiungere anche a un pagamento validato; rimuoverlo o sostituirlo solo finché non è validato.
+     */
+    public static function attachmentUpload(?\Closure $resolveContext = null): Forms\Components\FileUpload
+    {
+        $resolveContext ??= fn (Forms\Get $get): array => [$get('supplier_id'), $get('passive_invoice_id'), $get('payment_date')];
+
+        return Forms\Components\FileUpload::make('attachment_path')
+            ->label('Allegato')
+            ->disk(fn () => config('filesystems.default'))                         // lo stesso disco del link per aprirlo e della cancellazione
+            ->acceptedFileTypes(['application/pdf', 'image/*'])
+            ->live()
+            // niente (x): la rimozione chiede sempre conferma, come negli allegati delle polizze
+            ->deletable(false)
+            ->hintAction(
+                ConfirmedFileRemoval::action('attachment_path', 'allegato')
+                    ->visible(fn (Forms\Get $get, Forms\Components\FileUpload $component, ?Model $record): bool => filled($get('attachment_path')) && !$component->isDisabled() && !$record?->validated)
+            )
+            ->directory(fn (Forms\Components\FileUpload $component): string => PassivePayment::attachmentDirectory($component->evaluate($resolveContext)[0]))
+            ->getUploadedFileNameForStorageUsing(function ($file, Forms\Components\FileUpload $component) use ($resolveContext): string {
+                [$supplierId, $invoiceId, $paymentDate] = $component->evaluate($resolveContext);
+                return PassivePayment::attachmentFileName($supplierId, $invoiceId, $paymentDate, $file->getClientOriginalExtension());
+            })
+            // pagamento validato con l'allegato già salvato: non si sostituisce più
+            ->disabled(fn (?Model $record): bool => (bool) $record?->validated && filled($record?->attachment_path))
+            ->columnSpan(6)
+            ->extraAttributes(['class' => 'file-upload-with-preview']);
+    }
+
+    /**
+     * Allegato, pulsante per aprirlo e riempitivo della riga (6 + 2 + 4) [Ticket 295]
+     */
+    public static function attachmentComponents(?\Closure $resolveContext = null): array
+    {
+        return [
+            static::attachmentUpload($resolveContext),
+            Forms\Components\Actions::make([
+                Forms\Components\Actions\Action::make('view_attachment')
+                    ->label('Allegato')
+                    ->tooltip('Visualizza allegato')
+                    ->icon('heroicon-o-eye')
+                    ->url(fn (?Model $record): ?string => $record?->attachment_path ? Storage::temporaryUrl($record->attachment_path, now()->addMinutes(1)) : null)
+                    ->openUrlInNewTab()
+                    ->hidden(fn (?Model $record): bool => blank($record?->attachment_path)),
+            ])
+                ->verticallyAlignCenter()
+                ->columnSpan(2),
+            Forms\Components\Placeholder::make('attachment_spacer')
+                ->label('')
+                ->columnSpan(4),
+        ];
+    }
+
+    /**
+     * Colonna con la graffetta: apre l'allegato del pagamento, se c'è [Ticket 295]
+     */
+    public static function attachmentColumn(): Tables\Columns\IconColumn
+    {
+        return Tables\Columns\IconColumn::make('attachment_path')
+            ->label('Allegato')
+            ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-paper-clip' : null)
+            ->tooltip(fn (?string $state): ?string => filled($state) ? 'Apri allegato' : null)
+            ->url(fn (PassivePayment $record): ?string => $record->attachment_path ? Storage::temporaryUrl($record->attachment_path, now()->addMinutes(5)) : null)
+            ->openUrlInNewTab()
+            ->alignCenter()
+            ->toggleable();
     }
 
     protected static function getPassiveInvoiceLabel(PassiveInvoice $record): string

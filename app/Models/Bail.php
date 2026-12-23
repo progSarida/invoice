@@ -126,7 +126,8 @@ class Bail extends Model
      * Rende un testo utilizzabile nei nomi di file: le barre diventano trattini, gli altri caratteri non ammessi
      * (: * ? " < > | e di controllo) spazi; riduce gli spazi multipli e toglie quelli agli estremi
      */
-    protected static function sanitizeFileNamePart(string $value): string
+    // protected static function sanitizeFileNamePart(string $value): string
+    public static function sanitizeFileNamePart(string $value): string                              // usata anche per gli allegati dei pagamenti passivi [Ticket 295]
     {
         $value = preg_replace('/[\\\\\/]+/u', '-', $value);
         $value = preg_replace('/[:*?"<>|\x00-\x1F]+/u', ' ', $value);
