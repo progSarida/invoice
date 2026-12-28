@@ -8,6 +8,7 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
+use ZipArchive;                                                                 // senza import veniva cercata App\...\Sections\ZipArchive [Ticket 331]
 
 class AttachmentsSection
 {

@@ -21,6 +21,9 @@ use App\Models\DocType;
 use App\Models\ReversalMotivationType;
 use Carbon\Carbon;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\CheckboxList;
+use App\Support\InvoiceSdiAttachments;
+use App\Filament\Company\Resources\NewInvoiceResource\Actions\InvoiceAttachmentActions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Get;
@@ -463,7 +466,8 @@ Log::info('Commit');
                             \App\Jobs\SendInvoiceToSdiJob::dispatch(
                                 $record,
                                 $data['password'],
-                                auth()->id()
+                                auth()->id(),
+                                array_values($data['sdi_attachments'] ?? [])               // allegati scelti da trasmettere [Ticket 331]
                             );
 
                             // Dispatch del job per invio email PDF se presente indirizzo di cortesia
@@ -500,13 +504,30 @@ Log::info('Commit');
                                     </span>
                                 </div>
                             ')),
+                        // allegati da trasmettere con la fattura: file caricati sulla fattura e delle spese di notifica [Ticket 331]
+                        CheckboxList::make('sdi_attachments')
+                            ->label('Allegati da trasmettere')
+                            ->options(fn (Invoice $record) => InvoiceSdiAttachments::options($record))
+                            ->default(fn (Invoice $record) => array_keys(InvoiceSdiAttachments::candidates($record)))
+                            ->visible(fn (Invoice $record) => !empty(InvoiceSdiAttachments::candidates($record)))
+                            ->helperText('Gli allegati viaggiano dentro il file della fattura: lo SDI accetta file fino a '
+                                . InvoiceSdiAttachments::formatBytes(InvoiceSdiAttachments::MAX_FILE_BYTES) . ', allegati compresi.')
+                            ->bulkToggleable()
+                            ->rules([
+                                fn () => function (string $attribute, $value, \Closure $fail) {
+                                    if ($error = InvoiceSdiAttachments::sizeError(array_values((array) $value))) {
+                                        $fail($error);
+                                    }
+                                },
+                            ]),
                         TextInput::make('password')
                             ->label('Password SOAP')
                             ->password()
                             ->revealable()
                             ->required(),
                     ])
-                    ->requiresConfirmation(),
+                    ->requiresConfirmation()
+                    ->modalWidth('4xl'),                                                    // più larga per l'elenco degli allegati con nomi lunghi [Ticket 331]
 
                 // Actions\Action::make('getStatus')
                 //     ->label('Aggiorna stato SDI')
@@ -653,6 +674,10 @@ Log::info('Commit');
                 //                 ->send();
                 //         }
                 //     }),
+
+                // allegati della fattura, trasmissibili allo SDI con l'invio [Ticket 331]
+                InvoiceAttachmentActions::upload(),
+                InvoiceAttachmentActions::delete(),
 
                 Actions\Action::make('postal_attachments')
                     ->label('Allegati spese postali')

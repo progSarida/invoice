@@ -466,87 +466,16 @@ Log::info("Allegato recuperato", [
         return empty($allegati) ? null : $allegati;
     }
 
-    private function getAllegati($invoice): ?array
+    /**
+     * Blocco Allegati della fattura: file caricati sulla fattura e file delle spese di notifica [Ticket 331].
+     * $paths null = tutti quelli disponibili. Il contenuto non va codificato in base64 qui: lo fa il
+     * client SOAP (Attachment è base64Binary nel WSDL), e la doppia codifica rendeva i file illeggibili.
+     */
+    private function getAllegati($invoice, ?array $paths = null): ?array
     {
         Log::info("Recupero allegati per fattura {$invoice->id}");
 
-        $expenses = $invoice->postalExpenses;
-        if ($expenses->isEmpty()) {
-            Log::info("Nessun allegato presente.");
-            return null;
-        }
-
-        $disk = config('filesystems.default');
-        $allegati = [];
-
-        foreach ($expenses as $expense) {
-            $attachments = [
-                'act'       => ['path' => $expense->act_attachment_path,     'descrizione' => 'Allegato atto'],
-                'notify'    => ['path' => $expense->notify_attachment_path,  'descrizione' => 'Allegato notifica'],
-                'reinvoice' => ['path' => $expense->reinvoice_attachment_path, 'descrizione' => 'Fattura rifatturazione'],
-            ];
-
-            foreach ($attachments as $type => $att) {
-                $relativePath = $att['path'];
-
-                if (empty($relativePath)) {
-                    continue;
-                }
-
-                // Controllo esistenza
-                if (!Storage::disk($disk)->exists($relativePath)) {
-                    Log::warning("Allegato non trovato sul filesystem", [
-                        'invoice_id' => $invoice->id,
-                        'path' => $relativePath
-                    ]);
-                    continue;
-                }
-
-                try {
-                    $fileContent = Storage::disk($disk)->get($relativePath);
-                    $size = strlen($fileContent);
-
-                    if ($size < 512) {
-                        Log::warning("Allegato troppo piccolo (probabilmente corrotto)", [
-                            'path' => $relativePath,
-                            'size' => $size
-                        ]);
-                        continue;
-                    }
-
-                    // Verifica header PDF (opzionale ma consigliato)
-                    if (substr($fileContent, 0, 5) !== '%PDF-') {
-                        Log::warning("File non sembra un PDF valido", ['path' => $relativePath]);
-                        // Continua lo stesso o fai continue se vuoi essere strict
-                    }
-
-                    $extension = strtoupper(pathinfo($relativePath, PATHINFO_EXTENSION));
-                    $fileName = $att['descrizione'] . '.' . $extension;
-
-                    $allegati[] = [
-                        'NomeAttachment'        => $fileName,
-                        'AlgoritmoCompressione' => 'NONE',
-                        'FormatoAttachment'     => $extension,
-                        'DescrizioneAttachment' => $att['descrizione'],
-                        'Attachment'            => base64_encode($fileContent),
-                    ];
-
-                    Log::info("Allegato aggiunto correttamente", [
-                        'filename' => $fileName,
-                        'size' => $size . ' bytes'
-                    ]);
-
-                } catch (Exception $e) {
-                    Log::error("Errore durante la lettura dell'allegato", [
-                        'invoice_id' => $invoice->id,
-                        'path' => $relativePath,
-                        'error' => $e->getMessage()
-                    ]);
-                }
-            }
-        }
-
-        return empty($allegati) ? null : $allegati;
+        return \App\Support\InvoiceSdiAttachments::build($invoice, $paths);
     }
 
     private function translateStatus(string $status): string
@@ -593,7 +522,11 @@ Log::info("Allegato recuperato", [
         return $translated;
     }
 
-    public function sendInvoice(Invoice $invoice, string $password)
+    /**
+     * $attachmentPaths: file da trasmettere come allegati, scelti al momento dell'invio;
+     * null = tutti quelli disponibili per la fattura [Ticket 331]
+     */
+    public function sendInvoice(Invoice $invoice, string $password, ?array $attachmentPaths = null)
     {
 Log::info("Tentativo invio documento.");
         try {
@@ -653,6 +586,11 @@ Log::info("Tentativo invio documento.");
             // if(count($invoice->postalExpenses) > 0 && ($invoice->docType->name !== 'TD04' && $invoice->docType->name !== 'TD20')){
             //     $payload['FatturaElettronicaBody']['Allegati'] = $this->getAllegati($invoice);
             // }
+            // allegati scelti al momento dell'invio, con il contenuto non più codificato due volte [Ticket 331]
+            $allegati = $this->getAllegati($invoice, $attachmentPaths);
+            if ($allegati) {
+                $payload['FatturaElettronicaBody']['Allegati'] = $allegati;
+            }
 
             // $payload_ = [
             //     'Autenticazione' => [
@@ -792,7 +730,13 @@ Log::info("Tentativo invio documento.");
 
             // dd(json_encode($payload, JSON_PRETTY_PRINT));
 // dd('STOP');
-            Log::debug('Payload SOAP: ' . json_encode($payload, JSON_PRETTY_PRINT));
+            // Log::debug('Payload SOAP: ' . json_encode($payload, JSON_PRETTY_PRINT));
+            // nel log il contenuto (binario) degli allegati è sostituito dalla sua dimensione [Ticket 331]
+            $loggedPayload = $payload;
+            foreach ($loggedPayload['FatturaElettronicaBody']['Allegati'] ?? [] as $i => $allegato) {
+                $loggedPayload['FatturaElettronicaBody']['Allegati'][$i]['Attachment'] = strlen($allegato['Attachment']) . ' byte';
+            }
+            Log::debug('Payload SOAP: ' . json_encode($loggedPayload, JSON_PRETTY_PRINT));
 
             // Esegui la chiamata SOAP per l'invio della fattura
             $response = $this->client->InviaFattura($payload);

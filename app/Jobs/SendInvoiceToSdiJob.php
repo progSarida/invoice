@@ -27,7 +27,8 @@ class SendInvoiceToSdiJob implements ShouldQueue, ShouldBeEncrypted
     public function __construct(
         public Invoice $invoice,
         public string $password,
-        public ?int $userId = null
+        public ?int $userId = null,
+        public ?array $attachmentPaths = null                                   // allegati da trasmettere, null = tutti quelli disponibili [Ticket 331]
     ) {}
 
     /**
@@ -38,7 +39,7 @@ class SendInvoiceToSdiJob implements ShouldQueue, ShouldBeEncrypted
         try {
             Log::info("Inizio invio fattura {$this->invoice->id} allo SDI");
 
-            $response = $soapService->sendInvoice($this->invoice, $this->password);
+            $response = $soapService->sendInvoice($this->invoice, $this->password, $this->attachmentPaths);
 
             Log::info("Fattura {$this->invoice->id} inviata con successo. Progressivo: {$response->ProgressivoInvio}");
 

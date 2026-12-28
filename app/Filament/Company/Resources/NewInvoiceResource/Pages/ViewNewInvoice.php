@@ -8,6 +8,7 @@ use App\Enums\ReversalGroupType;
 use App\Enums\SdiStatus;
 use App\Filament\Company\Resources\InvoiceResource;
 use App\Filament\Company\Resources\NewInvoiceResource;
+use App\Filament\Company\Resources\NewInvoiceResource\Actions\InvoiceAttachmentActions;
 use App\Models\DocType;
 use App\Models\Invoice;
 use App\Models\ReversalMotivationType;
@@ -553,104 +554,10 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                                 ->send();
                         }
                     }),
-                    Actions\Action::make('addFile')
-                        ->label('Carica allegati')
-                        ->icon('heroicon-o-document-arrow-up')
-                        ->color('info')
-                        ->modalSubmitActionLabel('Carica')
-                        ->modalWidth('lg')
-                        ->form([
-                            FileUpload::make('attachments')
-                                ->label('Seleziona File')
-                                ->multiple()
-                                ->disk(fn() => config('filesystems.default'))   // closure = runtime
-                                ->directory(fn($record) => 'invoices/attachments/' . $record->id)
-                                ->getUploadedFileNameForStorageUsing(function ($file, $record) {
-                                    $filename  = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-                                    $extension = $file->getClientOriginalExtension();
-                                    $finalName = $filename . '.' . $extension;
-                                    $disk      = config('filesystems.default');
-                                    $basePath  = 'invoices/attachments/' . $record->id;
-                                    $counter   = 1;
-                                    while (Storage::disk($disk)->exists($basePath . '/' . $finalName)) {
-                                        $finalName = $filename . '_' . $counter . '.' . $extension;
-                                        $counter++;
-                                    }
-                                    return $finalName;
-                                })
-                                ->required(),
-                        ])
-                        ->action(function (array $data, $record) {
-                            Notification::make()
-                                ->title('Caricamento completato')
-                                ->body('I file sono stati caricati correttamente.')
-                                ->success()
-                                ->send();
-                        }),
+                    // carica/elimina allegati: spostate in una classe comune, usata anche dalla pagina di modifica [Ticket 331]
+                    InvoiceAttachmentActions::upload(),
 
-                    Actions\Action::make('subFile')
-                        ->label('Elimina allegati')
-                        ->icon('heroicon-o-trash')
-                        ->color('danger')
-                        ->form([
-                            Select::make('files_to_delete')
-                                ->label('Seleziona i file da eliminare')
-                                ->multiple()                                     // <-- multiplo
-                                ->options(function ($record) {
-                                    if (!$record || !$record->id) {
-                                        return [];
-                                    }
-
-                                    $basePath = 'invoices/attachments/' . $record->id;
-                                    $files = Storage::files($basePath);
-
-                                    return collect($files)->mapWithKeys(function ($file) {
-                                        return [$file => basename($file)];
-                                    })->toArray();
-                                })
-                                ->required()
-                                ->native(false)
-                                ->searchable(),
-                        ])
-                        ->requiresConfirmation()
-                        ->modalHeading('Elimina allegati')
-                        ->modalDescription('Questa azione non può essere annullata.')
-                        ->modalSubmitActionLabel('Elimina')
-                        ->modalCancelActionLabel('Annulla')
-                        ->action(function (array $data) {
-                            $files = $data['files_to_delete'] ?? [];
-                            if (!is_array($files)) {
-                                $files = [$files];
-                            }
-
-                            $deleted = [];
-                            $notFound = [];
-
-                            foreach ($files as $file) {
-                                if (Storage::exists($file)) {
-                                    Storage::delete($file);
-                                    $deleted[] = basename($file);
-                                } else {
-                                    $notFound[] = basename($file);
-                                }
-                            }
-
-                            if (!empty($deleted)) {
-                                Notification::make()
-                                    ->title('File eliminati: ' . count($deleted))
-                                    ->body(implode(', ', $deleted))
-                                    ->success()
-                                    ->send();
-                            }
-
-                            if (!empty($notFound)) {
-                                Notification::make()
-                                    ->title('File non trovati: ' . count($notFound))
-                                    ->body(implode(', ', $notFound))
-                                    ->warning()
-                                    ->send();
-                            }
-                        }),
+                    InvoiceAttachmentActions::delete(),
                 Actions\Action::make('attachments')
                     ->label('Scarica allegati')
                     ->color('info')
