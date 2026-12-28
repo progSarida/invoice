@@ -414,6 +414,11 @@ class ListSuppliers extends ListRecords
                     $row['avere'] = (float) $amount * 1.22 ?? 0;
                     $addVat = true;
                     break;
+                case '0002':                                                                        // nota di credito estera: riduce il debito, speculare al 0000 [Ticket 334]
+                    $row['desc'] = ($invoice->supplier->country == 'US' ? 'FT. ACQ. RSM/VATIC./NoUE' : 'FT. ACQUISTO INTRA') . ' N. ACCREDITO';
+                    $row['dare'] = abs((float) $amount) * 1.22;                                     // importi registrati negativi
+                    $addVat = true;
+                    break;
                 case 'TD01':
                 case 'TD02':
                 case 'TD03':
@@ -456,11 +461,13 @@ class ListSuppliers extends ListRecords
                 ],
                 'num_doc' => $invoice->number,
                 'data_doc' => \Carbon\Carbon::parse($invoice->invoice_date)->format('d/m/Y'),
-                'desc' => $invoice->supplier->country == 'US' 
-                            ? 'FT. ACQ. RSM/VATIC./NoUE|Acquisto da non resid. art. 17 <b>#</b>' 
+                'desc' => $invoice->supplier->country == 'US'
+                            ? 'FT. ACQ. RSM/VATIC./NoUE|Acquisto da non resid. art. 17 <b>#</b>'
                             : 'FT. ACQUISTO INTRA|Intra Acquisti intracomunitari <b>#</b>',
-                'dare' => (float) $amount * 0.22 ?? 0,
-                'avere' => 0,
+                // 'dare' => (float) $amount * 0.22 ?? 0,
+                // 'avere' => 0,
+                'dare' => $invoice->doc_type === '0002' ? 0 : (float) $amount * 0.22,               // nota di credito estera: IVA in avere [Ticket 334]
+                'avere' => $invoice->doc_type === '0002' ? abs((float) $amount) * 0.22 : 0,
             ];
         }
 
@@ -715,6 +722,11 @@ class ListSuppliers extends ListRecords
                     $row['avere'] = (float) $amount * 1.22 ?? 0;
                     $addVat = true;
                     break;
+                case '0002':                                                                        // nota di credito estera: riduce il debito, speculare al 0000 [Ticket 334]
+                    $row['desc'] = ($invoice->supplier->country == 'US' ? 'FT. ACQ. RSM/VATIC./NoUE' : 'FT. ACQUISTO INTRA') . ' N. ACCREDITO';
+                    $row['dare'] = abs((float) $amount) * 1.22;                                     // importi registrati negativi
+                    $addVat = true;
+                    break;
                 case 'TD01':
                 case 'TD02':
                 case 'TD03':
@@ -760,8 +772,10 @@ class ListSuppliers extends ListRecords
                     'desc' => $invoice->supplier->country == 'US' 
                             ? 'FT. ACQ. RSM/VATIC./NoUE|Acquisto da non resid. art. 17 <b>#</b>' 
                             : 'FT. ACQUISTO INTRA|Intra Acquisti intracomunitari <b>#</b>',
-                    'dare' => (float) $amount * 0.22 ?? 0,
-                    'avere' => 0,
+                    // 'dare' => (float) $amount * 0.22 ?? 0,
+                    // 'avere' => 0,
+                    'dare' => $invoice->doc_type === '0002' ? 0 : (float) $amount * 0.22,           // nota di credito estera: IVA in avere [Ticket 334]
+                    'avere' => $invoice->doc_type === '0002' ? abs((float) $amount) * 0.22 : 0,
                 ];
             }
         }
@@ -824,7 +838,8 @@ class ListSuppliers extends ListRecords
 
         // 1. Fatture/quadrature (TD01, TD99) con invoice_date < from_date: dare pregresso
         //    tipi documento allineati alla selezione "Documenti da inserire" (in mancanza, l'elenco storico)
-        $invoiceTypes = !empty($data['docTypes']) ? (array) $data['docTypes'] : ['0000', 'TD01', 'TD02', 'TD03', 'TD05', 'TD06', 'TD24'];
+        // $invoiceTypes = !empty($data['docTypes']) ? (array) $data['docTypes'] : ['0000', 'TD01', 'TD02', 'TD03', 'TD05', 'TD06', 'TD24'];
+        $invoiceTypes = !empty($data['docTypes']) ? (array) $data['docTypes'] : ['0000', '0002', 'TD01', 'TD02', 'TD03', 'TD05', 'TD06', 'TD24'];   // 0002 nota di credito estera, importi negativi [Ticket 334]
         $invoicesQuery = $tenant
             ->passiveInvoices()
             ->whereNull('parent_id')

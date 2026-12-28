@@ -259,7 +259,8 @@ class PassiveInvoice extends Model
      */
     public function scopePayable($query)
     {
-        return $query->where('passive_invoices.doc_type', '!=', '0000')
+        // return $query->where('passive_invoices.doc_type', '!=', '0000')
+        return $query->whereNotIn('passive_invoices.doc_type', ['0000', '0002'])          // anche le note di credito estere (0002) [Ticket 334]
             ->whereDoesntHave('docType', function ($q) {
                 $q->whereHas('docGroup', fn ($qGroup) => $qGroup->where('name', 'Autofatture'));
             });
