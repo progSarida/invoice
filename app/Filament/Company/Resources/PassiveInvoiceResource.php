@@ -182,7 +182,8 @@ class PassiveInvoiceResource extends Resource
                     ->label(SearchLabel::make('Descrizione'))
                     ->searchable()
                     ->wrap()
-                    ->limit(25)
+                    // ->limit(25)
+                    ->limit(14)                                                             // più corta per stare su una riga [Ticket 271]
                     ->tooltip(fn ($record) => $record?->description)
                     ->sortable(),
                 TextColumn::make('total')

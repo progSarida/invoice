@@ -120,6 +120,11 @@ class CompanyPanelProvider extends PanelProvider
                 PanelsRenderHook::STYLES_AFTER,
                 fn (): string => view('filament.styles.compact-repeater')->render()
             )
+            // tabelle compatte in tutte le resource: caratteri e spaziature ridotti [Ticket 271]
+            ->renderHook(
+                PanelsRenderHook::STYLES_AFTER,
+                fn (): string => view('filament.styles.compact-table')->render()
+            )
             // Menù ad albero [Ticket 301]: la navigazione di Filament resta vuota e la barra laterale mostra
             // l'albero di 'Organizza menù' (menu_nodes); i navigationGroups sopra servono ancora per le pagine non collocate
             ->navigation(fn (NavigationBuilder $builder): NavigationBuilder => $builder)
