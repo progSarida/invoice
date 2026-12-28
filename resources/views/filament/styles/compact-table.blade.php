@@ -93,6 +93,137 @@
         padding-inline-start: 0.5rem;
     }
 
+    /*
+        Barra laterale (menù ad albero e voci di Filament): stesse dimensioni del pannello dei filtri.
+        Testo 0.75rem (Filament 0.875rem), righe e distanze tra i gruppi ridotte, icone da 1.5rem a 1.25rem.
+    */
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-item-label,
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-group-label {
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-item-button {
+        padding: 0.375rem 0.5rem;
+        column-gap: 0.5rem;
+    }
+
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-group-button {
+        padding-top: 0.25rem;
+        padding-bottom: 0.25rem;
+    }
+
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-item-icon {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-nav-groups {
+        row-gap: 1rem;
+    }
+
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-group,
+    .fi-panel-company .fi-sidebar-nav .fi-sidebar-group-items,
+    .fi-panel-company .fi-sidebar-nav .menu-tree-folder,
+    .fi-panel-company .fi-sidebar-nav .menu-tree-folder-items {
+        row-gap: 0.125rem;
+    }
+
+    /*
+        Pagine delle risorse e finestre modali (moduli e schede di visualizzazione): elementi dei campi a 0.75rem
+        come i filtri, titoli delle sezioni da 1rem a 0.875rem, distanze tra i campi da 1.5rem a 0.75rem.
+        Restano invariati titolo della pagina, percorso di navigazione, pulsanti delle azioni e i testi a cui
+        è stata data apposta una dimensione maggiore (es. il riquadro della validazione delle fatture passive).
+    */
+    .fi-panel-company .fi-fo-field-wrp-label,
+    .fi-panel-company .fi-fo-field-wrp-label *,
+    .fi-panel-company .fi-fo-field-wrp-helper-text,
+    .fi-panel-company .fi-fo-field-wrp-hint,
+    .fi-panel-company .fi-fo-field-wrp-error-message,
+    .fi-panel-company .fi-input,
+    .fi-panel-company .fi-select-input,
+    .fi-panel-company .fi-input-wrp-label,
+    .fi-panel-company .fi-fo-textarea textarea,
+    .fi-panel-company .fi-fo-date-time-picker-display-text-input,
+    .fi-panel-company .fi-fo-checkbox-list-option-label,
+    .fi-panel-company .fi-fo-repeater-item-header-label,
+    .fi-panel-company .fi-fo-placeholder:not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-base"]),
+    .fi-panel-company .fi-in-entry-wrp-label,
+    .fi-panel-company .fi-in-entry-wrp-label *,
+    .fi-panel-company .fi-in-text-item,
+    .fi-panel-company .fi-section-header-description,
+    .fi-panel-company .fi-fo-fieldset > legend,
+    .fi-panel-company .choices__inner,
+    .fi-panel-company .choices__item,
+    .fi-panel-company .choices__input {
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
+    .fi-panel-company .fi-section-header-heading {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+
+    .fi-panel-company .fi-fo-component-ctn {
+        gap: 0.75rem;
+    }
+
+    .fi-panel-company .fi-fo-field-wrp > div {
+        row-gap: 0.375rem;
+    }
+
+    .fi-panel-company .fi-input,
+    .fi-panel-company .fi-select-input,
+    .fi-panel-company .fi-fo-date-time-picker-display-text-input,
+    .fi-panel-company .choices__inner {
+        padding-top: 0.375rem;
+        padding-bottom: 0.375rem;
+    }
+
+    /*
+        Intestazione delle pagine (liste, visualizzazione, modifica) e pulsanti in fondo ai moduli:
+        titolo da 1.875rem a 1.25rem, sottotitolo da 1.125rem a 0.875rem, percorso di navigazione e pulsanti
+        a 0.75rem, pulsanti con spazio interno da 0.5rem x 0.75rem a 0.375rem x 0.625rem e icone da 1.25rem a 1rem.
+    */
+    .fi-panel-company .fi-page > section {
+        row-gap: 1rem;
+    }
+
+    .fi-panel-company .fi-header-heading {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+    }
+
+    .fi-panel-company .fi-header-subheading {
+        margin-top: 0.25rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+
+    .fi-panel-company .fi-breadcrumbs-item-label {
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
+    .fi-panel-company .fi-header .fi-btn,
+    .fi-panel-company .fi-form-actions .fi-btn {
+        padding: 0.375rem 0.625rem;
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
+    .fi-panel-company .fi-header .fi-btn-icon,
+    .fi-panel-company .fi-form-actions .fi-btn-icon {
+        width: 1rem;
+        height: 1rem;
+    }
+
+    .fi-panel-company .fi-header .fi-dropdown-list-item-label {
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
     /* righe dei totali */
     .fi-panel-company .fi-ta-text-summary,
     .fi-panel-company .fi-ta-icon-count-summary,
