@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Tenancy\EditCompanyProfile;
+use App\Filament\Panels\MenuTreePanel;
 use App\Http\Middleware\EnsureUserCanAccessPanel;
 use App\Http\Middleware\SetSpatieTenant;
 use App\Http\Middleware\CheckDbSession;
@@ -33,6 +34,14 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class CompanyPanelProvider extends PanelProvider
 {
+    // pannello con getUrl() corretto per il menù ad albero: senza, '/company' non porta a nessuna azienda [Ticket 301]
+    public function register(): void
+    {
+        Filament::registerPanel(
+            fn (): Panel => $this->panel(MenuTreePanel::make()),
+        );
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
