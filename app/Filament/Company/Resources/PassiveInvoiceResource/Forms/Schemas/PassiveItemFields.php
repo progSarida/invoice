@@ -141,6 +141,7 @@ class PassiveItemFields
                 Forms\Components\TextInput::make('total_price')
                     ->label('Totale')
                     ->required()
+                    ->live(onBlur: true)                                                            // in creazione aggiorna il Dovuto dei Totali [Ticket 327]
                     // ->numeric()
                     ->extraInputAttributes(['class' => 'text-right'])
                     ->afterStateUpdated(function ($state, $component) {

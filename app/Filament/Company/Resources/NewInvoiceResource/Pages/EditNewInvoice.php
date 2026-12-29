@@ -2,6 +2,10 @@
 
 namespace App\Filament\Company\Resources\NewInvoiceResource\Pages;
 
+use App\Filament\Support\ScrollsFilteredNavigation;
+use App\Filament\Support\LocksRecordWhileEditing;
+use App\Services\RecordLocks;
+use Illuminate\Database\Eloquent\Model;
 use App\Enums\ClientSubType;
 use App\Enums\PaymentStatus;
 use App\Enums\ReversalGroupType;
@@ -20,6 +24,9 @@ use App\Models\DocType;
 use App\Models\ReversalMotivationType;
 use Carbon\Carbon;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\CheckboxList;
+use App\Support\InvoiceSdiAttachments;
+use App\Filament\Company\Resources\NewInvoiceResource\Actions\InvoiceAttachmentActions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Get;
@@ -35,7 +42,34 @@ use ZipArchive;
 
 class EditNewInvoice extends EditRecord
 {
+    // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
+    use ScrollsFilteredNavigation;
+
+    // un solo utente alla volta in modifica, con rilascio per inattività [Ticket 333]
+    use LocksRecordWhileEditing;
+
     protected static string $resource = NewInvoiceResource::class;
+
+    /**
+     * Si entra in modifica solo prima dell'invio allo SDI (da inviare, preavviso, quadratura saldi)
+     * o dopo un rifiuto o uno scarto, per indicarne il tipo; con gli altri stati si resta in visualizzazione [Ticket 333]
+     */
+    protected static function editBlockReason(Model $record): ?string
+    {
+        $editable = [
+            SdiStatus::DA_INVIARE,
+            SdiStatus::PREAVVISO,
+            SdiStatus::QUADRATURA,
+            SdiStatus::RIFIUTATA,
+            SdiStatus::SCARTATA,
+        ];
+
+        if (in_array($record->sdi_status, $editable, true)) {
+            return null;
+        }
+
+        return 'Con lo stato "' . ($record->sdi_status?->getLabel() ?? $record->sdi_status?->name) . '" la fattura si può solo visualizzare.';
+    }
 
     #[On('refreshEditPage')]
     public function refreshRecord(): void
@@ -63,11 +97,11 @@ class EditNewInvoice extends EditRecord
     {
         $currentDoc = $this->record;
         // Precedente per ID: semplicemente ID minore
-        $previousIDoc = Invoice::where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
+        $previousIDoc = $this->filteredNavigationQuery()->where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
         // Successivo per ID: semplicemente ID maggiore
-        $nextIDoc = Invoice::where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
+        $nextIDoc = $this->filteredNavigationQuery()->where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
         // Precedente per invoice_date: data precedente O stessa data con ID minore
-        $previousDDoc = Invoice::where(function ($query) use ($currentDoc) {
+        $previousDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '<', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)
@@ -76,7 +110,7 @@ class EditNewInvoice extends EditRecord
             })
             ->orderBy('invoice_date', 'desc')->orderBy('id', 'desc')->first();
         // Successivo per invoice_date: data successiva O stessa data con ID maggiore
-        $nextDDoc = Invoice::where(function ($query) use ($currentDoc) {
+        $nextDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '>', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)
@@ -96,7 +130,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDDoc) { return $previousDDoc;})
                 ->action(function () use ($previousDDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousDDoc));                  // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_d_doc')
                 ->label('Data succ.')
@@ -104,7 +139,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDDoc) { return $nextDDoc;})
                 ->action(function () use ($nextDDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextDDoc));                      // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('previous_i_doc')
                 ->label('Id prec.')
@@ -112,7 +148,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousIDoc) { return $previousIDoc;})
                 ->action(function () use ($previousIDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousIDoc));                  // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_doc')
                 ->label('Id succ.')
@@ -120,7 +157,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextIDoc) { return $nextIDoc;})
                 ->action(function () use ($nextIDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextIDoc));                      // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\ActionGroup::make([
                 Actions\Action::make('duplica_fattura')
@@ -280,7 +318,8 @@ Log::info('Commit');
                                 ->send();
 
                             // Reindirizza alla nuova fattura
-                            return redirect($this->getResource()::getUrl('edit', ['record' => $newInvoice]));
+                            // return redirect($this->getResource()::getUrl('edit', ['record' => $newInvoice]));
+                            return redirect($this->getResource()::getUrl('view', ['record' => $newInvoice]));     // Duplica porta in visualizzazione [Ticket 333]
 
                         } catch (\Exception $e) {
                             if (DB::transactionLevel() > 0) {
@@ -301,6 +340,7 @@ Log::info('Commit');
                     ->icon('heroicon-o-document-duplicate')
                     ->color('warning')
                     ->visible(fn($record) => $record->docType->name == 'TD00')
+                    ->disabledWhenRecordLocked(fn (Invoice $record) => $record->fresh()->conversionBlockReason())   // disattivato se il preavviso è a zero, motivo nel tooltip [Ticket 327]
                     ->requiresConfirmation()
                     ->modalHeading('Converti in Fattura')
                     ->modalDescription('Vuoi convertire il preavviso di fattura in una fattura?')
@@ -325,7 +365,8 @@ Log::info('Commit');
                                 ->send();
 
                             // Reindirizza alla nuova fattura
-                            return redirect($this->getResource()::getUrl('edit', ['record' => $record]));
+                            // return redirect($this->getResource()::getUrl('edit', ['record' => $record]));
+                            return redirect($this->getResource()::getUrl('view', ['record' => $record]));        // Converti porta in visualizzazione [Ticket 333]
 
                         } catch (\Exception $e) {
                             if (DB::transactionLevel() > 0) {
@@ -429,6 +470,7 @@ Log::info('Commit');
                 Actions\Action::make('sendInvoice')
                     ->label('Invia a SDI')
                     ->icon('tabler-send')
+                    ->disabledWhenRecordLocked(fn (Invoice $record) => $record->fresh()->zeroTotalReason())         // disattivato se il totale è a zero, motivo nel tooltip [Ticket 327]
                     ->visible(function($record) {
                         $prec = Invoice::where('year', $record->year)
                                     ->where('sectional_id', $record->sectional_id)
@@ -459,7 +501,8 @@ Log::info('Commit');
                             \App\Jobs\SendInvoiceToSdiJob::dispatch(
                                 $record,
                                 $data['password'],
-                                auth()->id()
+                                auth()->id(),
+                                array_values($data['sdi_attachments'] ?? [])               // allegati scelti da trasmettere [Ticket 331]
                             );
 
                             // Dispatch del job per invio email PDF se presente indirizzo di cortesia
@@ -476,6 +519,10 @@ Log::info('Commit');
                                 ->body("La fattura {$record->getNewInvoiceNumber()} è stata messa in coda per l'invio allo SDI. Riceverai una notifica al termine.")
                                 ->info()
                                 ->send();
+
+                            // dopo l'invio si torna in visualizzazione e la fattura non resta bloccata [Ticket 333]
+                            RecordLocks::release($record);
+                            $this->redirect(NewInvoiceResource::getUrl('view', ['record' => $record]));
                         }
                     })
                     ->disabled(function (Invoice $record) {
@@ -496,13 +543,30 @@ Log::info('Commit');
                                     </span>
                                 </div>
                             ')),
+                        // allegati da trasmettere con la fattura: file caricati sulla fattura e delle spese di notifica [Ticket 331]
+                        CheckboxList::make('sdi_attachments')
+                            ->label('Allegati da trasmettere')
+                            ->options(fn (Invoice $record) => InvoiceSdiAttachments::options($record))
+                            ->default(fn (Invoice $record) => array_keys(InvoiceSdiAttachments::candidates($record)))
+                            ->visible(fn (Invoice $record) => !empty(InvoiceSdiAttachments::candidates($record)))
+                            ->helperText('Gli allegati viaggiano dentro il file della fattura: lo SDI accetta file fino a '
+                                . InvoiceSdiAttachments::formatBytes(InvoiceSdiAttachments::MAX_FILE_BYTES) . ', allegati compresi.')
+                            ->bulkToggleable()
+                            ->rules([
+                                fn () => function (string $attribute, $value, \Closure $fail) {
+                                    if ($error = InvoiceSdiAttachments::sizeError(array_values((array) $value))) {
+                                        $fail($error);
+                                    }
+                                },
+                            ]),
                         TextInput::make('password')
                             ->label('Password SOAP')
                             ->password()
                             ->revealable()
                             ->required(),
                     ])
-                    ->requiresConfirmation(),
+                    ->requiresConfirmation()
+                    ->modalWidth('4xl'),                                                    // più larga per l'elenco degli allegati con nomi lunghi [Ticket 331]
 
                 // Actions\Action::make('getStatus')
                 //     ->label('Aggiorna stato SDI')
@@ -649,6 +713,10 @@ Log::info('Commit');
                 //                 ->send();
                 //         }
                 //     }),
+
+                // allegati della fattura, trasmissibili allo SDI con l'invio [Ticket 331]
+                InvoiceAttachmentActions::upload(),
+                InvoiceAttachmentActions::delete(),
 
                 Actions\Action::make('postal_attachments')
                     ->label('Allegati spese postali')
@@ -857,6 +925,25 @@ Log::info('Commit');
         }
 
         return $data;
+    }
+
+    /**
+     * [Ticket 327] Fatture e note di variazione a zero non si salvano (i preavvisi sì). Conta il tipo scelto nel modulo.
+     * Errore di validazione e non halt(): save() assorbe halt() e "Salva & nuovo" proseguirebbe verso la creazione
+     */
+    protected function beforeSave(): void
+    {
+        $docTypeName = DocType::whereKey($this->data['doc_type_id'] ?? null)->value('name');
+
+        if ($reason = $this->getRecord()->fresh()->zeroTotalReason($docTypeName)) {                    // totale riletto: le voci si salvano a parte
+            Notification::make()
+                ->title('Documento non salvato')
+                ->body($reason)
+                ->danger()
+                ->send();
+
+            throw \Illuminate\Validation\ValidationException::withMessages(['data.total' => $reason]);
+        }
     }
 
     public function hasCombinedRelationManagerTabsWithContent(): bool

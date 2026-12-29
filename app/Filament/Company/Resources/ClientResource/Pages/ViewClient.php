@@ -63,7 +63,9 @@ class ViewClient extends ViewRecord
                 ->action(function () use ($nextIClient) {
                     $this->redirect(ClientResource::getUrl('view', ['record' => $nextIClient->id]));
                 }),
-            Actions\EditAction::make(),
+            // Actions\EditAction::make(),
+            Actions\EditAction::make()
+                ->disabledWhenRecordLocked(),           // disabilitato se il cliente è in modifica da un altro utente [Ticket 333]
         ];
     }
 

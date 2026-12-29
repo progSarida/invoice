@@ -7,6 +7,7 @@ use App\Models\ActivePayments;
 use App\Models\BankAccount;
 use App\Models\Invoice;
 use App\Services\CurrencyService;
+use App\Services\RecordLocks;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Forms;
@@ -34,11 +35,14 @@ class ActivePaymentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'activePayments';
 
-    protected static ?string $pluralModelLabel = 'Pagamenti';
+    // protected static ?string $pluralModelLabel = 'Pagamenti';
+    protected static ?string $pluralModelLabel = 'Riscossioni';                              // come la resource NewActivePaymentsResource [Ticket 282]
 
-    protected static ?string $modelLabel = 'Pagamento';
+    // protected static ?string $modelLabel = 'Pagamento';
+    protected static ?string $modelLabel = 'Riscossione';
 
-    protected static ?string $title = 'Pagamenti';
+    // protected static ?string $title = 'Pagamenti';
+    protected static ?string $title = 'Riscossioni';
 
     public function isReadOnly(): bool
     {
@@ -67,6 +71,7 @@ class ActivePaymentsRelationManager extends RelationManager
                             ->toArray();
                     })
                     ->required()
+                    ->rule(fn () => RecordLocks::parentRule(Invoice::class, 'La fattura', 'riscossioni'))       // non su una fattura aperta da un altro utente [Ticket 333]
                     ->disabled(fn ($get) => $get('validated'))
                     ->searchable()
                     ->live()
@@ -332,7 +337,10 @@ class ActivePaymentsRelationManager extends RelationManager
                     ->sortable(),
                 Tables\Columns\ToggleColumn::make('validated')
                     ->label('Validato')
-                    ->disabled(fn ($record) => !Auth::user()?->can('update', $record))
+                    // ->disabled(fn ($record) => !Auth::user()?->can('update', $record))
+                    ->disabled(fn ($record, $livewire) => !Auth::user()?->can('update', $record)
+                        || RecordLocks::actionBlockReason($record, $livewire) !== null)    // anche se la fattura è in modifica da un altro utente [Ticket 333]
+                    ->tooltip(fn ($record, $livewire) => RecordLocks::actionBlockReason($record, $livewire))
                     ->sortable()->afterStateUpdated(function (\App\Models\ActivePayments $record, bool $state) {
                         if ($state) {
                             $record->validation_date = now();
@@ -365,30 +373,41 @@ class ActivePaymentsRelationManager extends RelationManager
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()
-                    ->modalHeading('Crea nuovo pagamento')
+                    // ->modalHeading('Crea nuovo pagamento')
+                    ->modalHeading('Crea nuova riscossione')
                     ->visible(fn ($livewire) => $livewire->getOwnerRecord()?->docType?->name !== 'TD00'
                         && $livewire->getOwnerRecord()?->docType?->name !== 'TD04'
                         && !$livewire->getOwnerRecord()?->isPaid() 
                         && Auth::user()?->can('create', ActivePayments::class))
                     ->after(fn () => $this->dispatch('refreshEditPage'))
+                    ->disabledWhenRecordLocked()                    // disabilitato se la fattura è in modifica da un altro utente [Ticket 333]
                     ->modalWidth('6xl'),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make()
-                    ->modalHeading('Visualizza pagamento')
+                    // ->modalHeading('Visualizza pagamento')
+                    ->modalHeading('Visualizza riscossione')
                     ->visible(fn ($record) => $record->validated || !Auth::user()?->can('update', ActivePayments::class))
                     ->modalWidth('6xl'),
                 Tables\Actions\EditAction::make()
-                    ->modalHeading('Modifica pagamento')
+                    // ->modalHeading('Modifica pagamento')
+                    ->modalHeading('Modifica riscossione')
                     ->visible(fn ($record) => !$record->validated && Auth::user()?->can('update', ActivePayments::class))
+                    ->disabledWhenRecordLocked()                    // [Ticket 333]
                     ->modalWidth('6xl'),
                 Tables\Actions\DeleteAction::make()
-                    ->visible(fn ($record) => !$record->validated && Auth::user()?->can('delete', ActivePayments::class)),
+                    ->visible(fn ($record) => !$record->validated && Auth::user()?->can('delete', ActivePayments::class))
+                    ->disabledWhenRecordLocked(),                   // [Ticket 333]
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->disabledWhenRecordLocked()                // [Ticket 333]
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina riscossioni aperte da altri [Ticket 333]
                 ]),
             ]);
+            // ->checkIfRecordIsSelectableUsing(fn (Model $record): bool => ! RecordLocks::lockedByOther($record));    // riscossioni aperte in modifica da altri non selezionabili [Ticket 333]
+            //   tolto: Filament lo valuta su tutti i record a ogni caricamento (lento); controllo spostato nel before dell'eliminazione
     }
 }

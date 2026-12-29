@@ -74,11 +74,14 @@ class PiValidationResource extends Resource
                 //
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
+                // Tables\Actions\EditAction::make(),
+                Tables\Actions\ViewAction::make(),                  // la modifica si apre dalla visualizzazione [Ticket 333]
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina validazioni in modifica da altri [Ticket 333]
                 ]),
             ]);
     }
@@ -96,6 +99,7 @@ class PiValidationResource extends Resource
             'index' => Pages\ListPiValidations::route('/'),
             'create' => Pages\CreatePiValidation::route('/create'),
             'edit' => Pages\EditPiValidation::route('/{record}/edit'),
+            'view' => Pages\ViewPiValidation::route('/{record}'),                   // [Ticket 333]
         ];
     }
 }

@@ -4,6 +4,9 @@ namespace App\Filament\Company\Resources\ClientResource\RelationManagers;
 
 use App\Enums\NotifyType;
 use App\Enums\ReinvoiceType;
+use App\Filament\Company\Resources\PostalExpenseResource;
+use App\Filament\Company\Resources\PostalExpenseResource\Pages\EditPostalExpense;
+use Illuminate\Database\Eloquent\Model;
 use App\Models\Invoice;
 use App\Models\Supplier;
 use Filament\Forms;
@@ -58,6 +61,7 @@ class PostalExpensesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('reInvoice.docType'))               // per la colonna 'Rifatturato' [Ticket 313]
             // ->recordTitleAttribute('order_rif')
             ->columns([
                 Tables\Columns\TextColumn::make('tax_type')
@@ -93,13 +97,14 @@ class PostalExpensesRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('reinvoice_type')
                     // ->badge()
                     ->label('Tipo rifatturazione'),
-                Tables\Columns\IconColumn::make('reinvoiced')
-                    ->label('Rifatturato')
-                    ->getStateUsing(function ($record) {
-                        $reinvoice = Invoice::find($record->reinvoice_id);
-                        return !is_null($reinvoice);
-                    })
-                    ->boolean(),
+                // Tables\Columns\IconColumn::make('reinvoiced')
+                //     ->label('Rifatturato')
+                //     ->getStateUsing(function ($record) {
+                //         $reinvoice = Invoice::find($record->reinvoice_id);
+                //         return !is_null($reinvoice);
+                //     })
+                //     ->boolean(),
+                PostalExpenseResource::reinvoicedColumn(),                                      // stessa colonna dell'elenco spese: il preavviso non conta come rifatturazione [Ticket 313]
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('notify_type')->label('Tipo notifica')
@@ -129,7 +134,9 @@ class PostalExpensesRelationManager extends RelationManager
                     ->modalWidth(MaxWidth::SevenExtraLarge)
                     ->extraAttributes([
                         'style' => 'max-width: min(95vw, 1600px) !important;'
-                    ]),
+                    ])
+                    // disabilitato se la spesa è collegata a una fattura o se lei o la sua fattura sono in modifica da altri [Ticket 333]
+                    ->disabledWhenRecordLocked(fn (Model $record) => EditPostalExpense::editDeniedReason($record)),
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\Action::make('view_act_attachment')
                         ->label('Allegato Atto')
@@ -154,12 +161,19 @@ class PostalExpensesRelationManager extends RelationManager
                 ->icon('heroicon-o-paper-clip')
                 ->color('gray')
                 ->button(),
-                Tables\Actions\DeleteAction::make(),
+                // Tables\Actions\DeleteAction::make(),
+                Tables\Actions\DeleteAction::make()
+                    ->disabledWhenRecordLocked(fn (Model $record) => EditPostalExpense::editDeniedReason($record)),    // come Modifica [Ticket 333]
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => RecordLocks::cancelBulkIfLocked(
+                            $records, $action, fn (Model $record) => EditPostalExpense::editDeniedReason($record))),     // non elimina spese collegate o bloccate [Ticket 333]
                 ]),
             ]);
+            // ->checkIfRecordIsSelectableUsing(fn (Model $record): bool => EditPostalExpense::editDeniedReason($record) === null);    // spese collegate o bloccate non selezionabili [Ticket 333]
+            //   tolto: Filament lo valuta su tutti i record a ogni caricamento (lento); controllo spostato nel before dell'eliminazione
     }
 }

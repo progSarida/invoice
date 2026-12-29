@@ -35,9 +35,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Support\Colors\Color;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use App\Filament\Support\SavesFilteredNavigation;
 
 class ListNewInvoices extends ListRecords
 {
+    // salva gli ID filtrati per lo scorrimento dalle pagine di dettaglio [Ticket 182, 184]
+    use SavesFilteredNavigation;
+
     protected static string $resource = NewInvoiceResource::class;
 
     protected ?bool $blockingInvoices = null;                                                   // esito del controllo blocchi, calcolato una volta per richiesta [Ticket 283]
@@ -516,7 +520,8 @@ class ListNewInvoices extends ListRecords
                             ])
                         )
                             ->setPaper('A4', 'landscape')
-                            ->stream();
+                            // ->stream();
+                            ->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
                     }, 'Fatturazione_Comparata.pdf');
 
                     Notification::make()
@@ -750,7 +755,8 @@ class ListNewInvoices extends ListRecords
                         ->actions([
                             \Filament\Notifications\Actions\Action::make('edit')
                                 ->label('Vai alla fattura')
-                                ->url(NewInvoiceResource::getUrl('edit', ['record' => $el->id]))
+                                // ->url(NewInvoiceResource::getUrl('edit', ['record' => $el->id]))
+                                ->url(NewInvoiceResource::getUrl('view', ['record' => $el->id]))        // le notifiche portano in visualizzazione [Ticket 333]
                                 ->color('warning'),
                         ])
                         ->send();
@@ -766,7 +772,8 @@ class ListNewInvoices extends ListRecords
                         ->actions([
                             \Filament\Notifications\Actions\Action::make('edit')
                                 ->label('Vai alla fattura')
-                                ->url(NewInvoiceResource::getUrl('edit', ['record' => $el->id]))
+                                // ->url(NewInvoiceResource::getUrl('edit', ['record' => $el->id]))
+                                ->url(NewInvoiceResource::getUrl('view', ['record' => $el->id]))        // le notifiche portano in visualizzazione [Ticket 333]
                                 ->color('warning'),
                         ])
                         ->send();

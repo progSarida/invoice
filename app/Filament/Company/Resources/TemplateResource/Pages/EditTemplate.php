@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Storage;
 class EditTemplate extends EditRecord
 {
     use HandlesTemplateFile;
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
 
     protected static string $resource = TemplateResource::class;
 

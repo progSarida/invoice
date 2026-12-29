@@ -649,6 +649,7 @@ class NewContractResource extends Resource
                 // Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make()
                     ->visible(fn (): bool => Auth::user()->isManager())
+                    ->disabledWhenRecordLocked()                    // disabilitato se il contratto è in modifica da un altro utente [Ticket 333]
                     // Se il contratto ha fatture collegate il modale spiega il motivo
                     // e non espone il pulsante di conferma.
                     ->modalHeading(fn (NewContract $record) => $record->isDeletable()
@@ -678,6 +679,8 @@ class NewContractResource extends Resource
                     Tables\Actions\DeleteBulkAction::make()
                         ->visible(fn (): bool => Auth::user()->isManager())
                         ->before(function (Collection $records, Tables\Actions\DeleteBulkAction $action) {
+                            \App\Services\RecordLocks::cancelBulkIfLocked($records, $action);              // contratti in modifica da altri [Ticket 333]
+
                             $blocked = $records->loadCount('invoices')
                                 ->filter(fn (NewContract $contract) => $contract->invoices_count > 0);
 
@@ -696,6 +699,8 @@ class NewContractResource extends Resource
                         }),
                 ]),
             ])
+            // ->checkIfRecordIsSelectableUsing(fn (Model $record): bool => ! \App\Services\RecordLocks::lockedByOther($record))    // contratti in modifica da altri non selezionabili [Ticket 333]
+            //   tolto: Filament lo valuta su tutti i record filtrati a ogni caricamento (lento); controllo spostato nel before dell'eliminazione
             ->defaultSort('start_validity_date', 'desc');
     }
 

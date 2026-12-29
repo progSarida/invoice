@@ -5,6 +5,7 @@ namespace App\Filament\Company\Resources\PassiveInvoiceResource\Pages;
 use App\Services\InvoiceListPdfService;
 use App\Filament\Company\Resources\PassiveInvoiceResource;
 use App\Filament\Exports\PassiveInvoiceExporter;
+use App\Filament\Support\SavesFilteredNavigation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Filament\Actions;
@@ -19,6 +20,9 @@ use Illuminate\Support\Facades\Blade;
 
 class ListPassiveInvoices extends ListRecords
 {
+    // salva gli ID filtrati per lo scorrimento dalle pagine di dettaglio [Ticket 182, 184]
+    use SavesFilteredNavigation;
+
     protected static string $resource = PassiveInvoiceResource::class;
 
     /**

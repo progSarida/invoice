@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Tenancy\EditCompanyProfile;
+use App\Filament\Panels\MenuTreePanel;
 use App\Http\Middleware\EnsureUserCanAccessPanel;
 use App\Http\Middleware\SetSpatieTenant;
 use App\Http\Middleware\CheckDbSession;
@@ -15,6 +16,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\MenuItem;
+use Filament\Navigation\NavigationBuilder;
 use Filament\Navigation\NavigationGroup;
 use Filament\Pages;
 use Filament\Panel;
@@ -32,6 +34,14 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class CompanyPanelProvider extends PanelProvider
 {
+    // pannello con getUrl() corretto per il menù ad albero: senza, '/company' non porta a nessuna azienda [Ticket 301]
+    public function register(): void
+    {
+        Filament::registerPanel(
+            fn (): Panel => $this->panel(MenuTreePanel::make()),
+        );
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -109,6 +119,18 @@ class CompanyPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::STYLES_AFTER,
                 fn (): string => view('filament.styles.compact-repeater')->render()
+            )
+            // tabelle compatte in tutte le resource: caratteri e spaziature ridotti [Ticket 271]
+            ->renderHook(
+                PanelsRenderHook::STYLES_AFTER,
+                fn (): string => view('filament.styles.compact-table')->render()
+            )
+            // Menù ad albero [Ticket 301]: la navigazione di Filament resta vuota e la barra laterale mostra
+            // l'albero di 'Organizza menù' (menu_nodes); i navigationGroups sopra servono ancora per le pagine non collocate
+            ->navigation(fn (NavigationBuilder $builder): NavigationBuilder => $builder)
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_NAV_END,
+                fn (): string => view('filament.navigation.menu-tree')->render()
             )
             ->globalSearchKeyBindings(['f9']);
     }

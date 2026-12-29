@@ -243,6 +243,23 @@ class PostalExpense extends Model
         return $this->belongsTo(Invoice::class, 'reinvoice_id');
     }
 
+    // stato della rifatturazione [Ticket 313]:
+    // 'reinvoiced' = collegata a una fattura, 'notice' = collegata a un preavviso non ancora convertito, 'none' = non collegata
+    public function reinvoiceState(): string
+    {
+        if (!$this->reInvoice) {
+            return 'none';
+        }
+
+        return $this->reInvoice->isNotice() ? 'notice' : 'reinvoiced';
+    }
+
+    // rifatturata solo se collegata a una fattura vera e propria, non a un preavviso [Ticket 313]
+    public function isReinvoiced(): bool
+    {
+        return $this->reinvoiceState() === 'reinvoiced';
+    }
+
     public function shipmentInsertUser()
     {
         return $this->belongsTo(User::class, 'shipment_insert_user_id');
@@ -565,8 +582,11 @@ class PostalExpense extends Model
             }
 
             if ($expense->reinvoice_id && $invoice = Invoice::find($expense->reinvoice_id)) {   // importo di rifatturazione = totale finale della fattura (le altre spese collegate le riallinea la fattura al salvataggio)
-                $expense->reinvoice_number = $invoice->number;                                  // siamo in 'updating': la spesa non risulta ancora collegata sul database, quindi il riallineamento
-                $expense->reinvoice_date = $invoice->invoice_date;                              // della fattura non la raggiunge; imposto i valori sul modello, scritti da questo stesso salvataggio
+                // $expense->reinvoice_number = $invoice->number;                               // siamo in 'updating': la spesa non risulta ancora collegata sul database, quindi il riallineamento
+                // $expense->reinvoice_date = $invoice->invoice_date;                           // della fattura non la raggiunge; imposto i valori sul modello, scritti da questo stesso salvataggio
+                $expense->reinvoice_number = $invoice->isNotice() ? null : $invoice->number;    // siamo in 'updating': la spesa non risulta ancora collegata sul database, quindi il riallineamento
+                $expense->reinvoice_date = $invoice->isNotice() ? null : $invoice->invoice_date; // della fattura non la raggiunge; imposto i valori sul modello, scritti da questo stesso salvataggio
+                                                                                                // (preavviso: numero e data vuoti fino alla conversione in fattura [Ticket 313])
                 $expense->reinvoice_amount = $invoice->total;                                   // (sovrascrive anche l'importo calcolato dal form, che non tiene conto delle voci già presenti)
             }
         });

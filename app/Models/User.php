@@ -8,10 +8,12 @@ use App\Enums\GlobalAccessType;
 use BezhanSalleh\FilamentShield\Traits\HasPanelShield;
 use Filament\Facades\Filament;
 use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasDefaultTenant;
 use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +22,8 @@ use Illuminate\Support\Collection;
 use Spatie\Permission\Traits\HasRoles;
 use Spatie\Permission\Models\Role;
 
-class User extends Authenticatable implements FilamentUser, HasTenants
+// class User extends Authenticatable implements FilamentUser, HasTenants
+class User extends Authenticatable implements FilamentUser, HasTenants, HasDefaultTenant      // ingresso sull'ultima azienda usata [Ticket 236]
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasRoles, HasFactory, Notifiable, HasPanelShield;
@@ -143,11 +146,22 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         return false;
     }
 
+    /**
+     * Vero solo per chi ha ESCLUSIVAMENTE permessi di amministrazione (10001):
+     * esclude il super_admin (10000) e chiunque abbia anche accessi lato azienda [Ticket 236]
+     */
+    public function hasOnlyAdminAccess(): bool
+    {
+        return $this->hasAdminAccess() && ! $this->hasCompanyAccess();
+    }
+
     public function loginRedirect(): ?Response
     {
         $destinationPanelId = null;
 
-        if ($this->isSuperAdmin() || $this->hasAdminAccess())
+        // if ($this->isSuperAdmin() || $this->hasAdminAccess())
+        // al pannello admin solo chi non ha accesso alle aziende; gli altri (super_admin compresi) al pannello aziende [Ticket 236]
+        if ($this->hasOnlyAdminAccess())
             $destinationPanelId = 'admin';
         else if ($this->hasCompanyAccess())
             $destinationPanelId = 'company';
@@ -155,7 +169,14 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         if (!$destinationPanelId)
             return abort(403, 'Accesso non autorizzato a nessun pannello.');
 
-        return redirect()->to(Filament::getPanel($destinationPanelId)->getUrl());
+        // return redirect()->to(Filament::getPanel($destinationPanelId)->getUrl());
+        // getUrl() costruisce la navigazione del pannello di destinazione usando il pannello corrente, che nella rotta
+        // di callback SSO è 'admin': per un super_admin diretto al pannello aziende questo va in errore (risorsa Ruoli di Shield
+        // senza relazione con l'azienda); il pannello di destinazione va quindi reso corrente prima [Ticket 236]
+        $panel = Filament::getPanel($destinationPanelId);
+        Filament::setCurrentPanel($panel);
+
+        return redirect()->to($panel->getUrl());
     }
 
     public function companies(): BelongsToMany
@@ -181,6 +202,23 @@ class User extends Authenticatable implements FilamentUser, HasTenants
 
         // Utente standard: deve avere una relazione diretta con il tenant.
         return $this->companies->contains($tenant);
+    }
+
+    // ultima azienda su cui l'utente ha lavorato, aggiornata a ogni cambio di azienda [Ticket 236]
+    public function latestCompany(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'latest_company_id');
+    }
+
+    /**
+     * Azienda di ingresso nel pannello aziende: l'ultima usata, se ancora accessibile;
+     * altrimenti (null) Filament ripiega sulla prima azienda disponibile, come prima [Ticket 236]
+     */
+    public function getDefaultTenant(Panel $panel): ?Model
+    {
+        $company = $this->latestCompany;
+
+        return $company && $this->canAccessTenant($company) ? $company : null;
     }
 
     // Metodo helper per verificare se l'utente è manager di una specifica company

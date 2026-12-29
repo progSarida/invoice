@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\PiValidationStatus;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +27,9 @@ class PassivePayment extends Model
         'validated',
         'validation_date',
         'validation_user_id',
-        'note'
+        // 'note'
+        'note',
+        'attachment_path',                                                      // allegato del pagamento [Ticket 295]
     ];
 
     protected $casts = [
@@ -125,10 +129,66 @@ class PassivePayment extends Model
         }
     }
 
+    /**
+     * Cartella degli allegati dei pagamenti del fornitore: passive-payments/{Fornitore} [Ticket 295]
+     */
+    public static function attachmentDirectory(?int $supplierId): string
+    {
+        $supplier = Bail::sanitizeFileNamePart((string) Supplier::whereKey($supplierId)->value('denomination'));
+
+        // il punto finale non è ammesso nei nomi di cartella
+        return 'passive-payments/' . (rtrim($supplier, '.') ?: 'Senza fornitore');
+    }
+
+    /**
+     * Nome dell'allegato: {Fornitore}_{numero fattura o 'Anticipato'}_Pagamento_{data}.{estensione}, così il file
+     * si riconosce anche fuori dall'applicazione; se il nome è già usato nella cartella aggiunge _2, _3, ... [Ticket 295]
+     */
+    public static function attachmentFileName(?int $supplierId, ?int $invoiceId, $paymentDate, string $extension): string
+    {
+        $parts = [
+            Bail::sanitizeFileNamePart((string) Supplier::whereKey($supplierId)->value('denomination')),
+            $invoiceId ? Bail::sanitizeFileNamePart((string) PassiveInvoice::whereKey($invoiceId)->value('number')) : 'Anticipato',
+            'Pagamento',
+            $paymentDate ? Carbon::parse($paymentDate)->format('Y-m-d') : '',
+        ];
+        $base = implode('_', array_filter($parts, fn ($part) => $part !== ''));
+
+        $directory = static::attachmentDirectory($supplierId);
+        $name = "{$base}.{$extension}";
+        for ($i = 2; Storage::exists("{$directory}/{$name}"); $i++) {
+            $name = "{$base}_{$i}.{$extension}";
+        }
+
+        return $name;
+    }
+
+    /**
+     * Cancella dal disco un allegato non più collegato al pagamento [Ticket 295]
+     */
+    protected static function deleteAttachmentFile(?string $path): void
+    {
+        if (filled($path) && Storage::exists($path)) {
+            Storage::delete($path);
+        }
+    }
+
     protected static function booted()
     {
         static::saving(function ($payment) {
             static::syncSupplier($payment);                                     // fornitore dalla fattura o obbligatorio se manca la fattura
+        });
+
+        // allegato rimosso o sostituito: il file precedente viene cancellato dal disco [Ticket 295]
+        static::updated(function ($payment) {
+            if ($payment->wasChanged('attachment_path')) {
+                static::deleteAttachmentFile($payment->getOriginal('attachment_path'));
+            }
+        });
+
+        // pagamento eliminato: con lui il suo allegato [Ticket 295]
+        static::deleted(function ($payment) {
+            static::deleteAttachmentFile($payment->attachment_path);
         });
 
         static::creating(function ($payment) {

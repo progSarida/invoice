@@ -15,6 +15,8 @@ enum ClientSubType: string implements HasLabel
     case UNION = 'union';
     case FEDERATION = 'federation';
     case PROVINCE = 'province';
+    case OTHER_PRIVATE = 'other_private';                                   // [Ticket 317]
+    case OTHER_PUBLIC = 'other_public';                                     // [Ticket 317]
 
     public function getLabel(): string
     {
@@ -28,14 +30,30 @@ enum ClientSubType: string implements HasLabel
             self::UNION => 'Unione di comuni',
             self::FEDERATION => 'Federazione di comuni',
             self::PROVINCE => 'Provincia',
+            // etichetta completa dove i sottotipi compaiono tutti insieme (filtri, PDF); con il tipo scelto è solo "Altro" [Ticket 317]
+            self::OTHER_PRIVATE => 'Altro (privato)',
+            self::OTHER_PUBLIC => 'Altro (PA)',
+        };
+    }
+
+    /**
+     * Etichetta dentro l'elenco di un solo tipo: i due "Altro" non serve distinguerli [Ticket 317]
+     */
+    public function getShortLabel(): string
+    {
+        return match($this) {
+            self::OTHER_PRIVATE, self::OTHER_PUBLIC => 'Altro',
+            default => $this->getLabel(),
         };
     }
 
     public function getType(): ?string
     {
         return match ($this) {
-            self::COMPANY, self::MAN, self::WOMAN, self::PROFESSIONAL, self::EMPTY => ClientType::PRIVATE->value,
-            self::CITY, self::UNION, self::FEDERATION, self::PROVINCE => ClientType::PUBLIC->value,
+            // self::COMPANY, self::MAN, self::WOMAN, self::PROFESSIONAL, self::EMPTY => ClientType::PRIVATE->value,
+            // self::CITY, self::UNION, self::FEDERATION, self::PROVINCE => ClientType::PUBLIC->value,
+            self::COMPANY, self::MAN, self::WOMAN, self::PROFESSIONAL, self::EMPTY, self::OTHER_PRIVATE => ClientType::PRIVATE->value,     // [Ticket 317]
+            self::CITY, self::UNION, self::FEDERATION, self::PROVINCE, self::OTHER_PUBLIC => ClientType::PUBLIC->value,                    // [Ticket 317]
             default => null,
         };
     }
@@ -48,13 +66,15 @@ enum ClientSubType: string implements HasLabel
                 self::COMPANY,
                 self::MAN,
                 self::WOMAN,
-                self::PROFESSIONAL
+                self::PROFESSIONAL,
+                self::OTHER_PRIVATE,                                        // [Ticket 317]
             ],
             'public' => [
                 self::CITY,
                 self::UNION,
                 self::FEDERATION,
                 self::PROVINCE,
+                self::OTHER_PUBLIC,                                         // [Ticket 317]
             ],
         ];
     }
@@ -67,7 +87,8 @@ enum ClientSubType: string implements HasLabel
                 ->toArray();
         else
             return collect(self::groupedByType()[$categoria] ?? [])
-                ->mapWithKeys(fn($case) => [$case->value => $case->getLabel()])
+                // ->mapWithKeys(fn($case) => [$case->value => $case->getLabel()])
+                ->mapWithKeys(fn($case) => [$case->value => $case->getShortLabel()])          // con il tipo scelto basta "Altro" [Ticket 317]
                 ->toArray();
     }
 
@@ -83,6 +104,7 @@ enum ClientSubType: string implements HasLabel
             self::UNION => 'Spett. le',
             self::FEDERATION => 'Spett. le',
             self::PROVINCE => 'Spett. le Provincia di',
+            self::OTHER_PRIVATE, self::OTHER_PUBLIC => 'Spett. le',         // [Ticket 317]
         };
     }
 
@@ -99,6 +121,7 @@ enum ClientSubType: string implements HasLabel
     }
 
     public function isPublic(){
-        return $this === self::CITY || $this === self::UNION || $this === self::FEDERATION || $this === self::PROVINCE;
+        // return $this === self::CITY || $this === self::UNION || $this === self::FEDERATION || $this === self::PROVINCE;
+        return $this === self::CITY || $this === self::UNION || $this === self::FEDERATION || $this === self::PROVINCE || $this === self::OTHER_PUBLIC;     // [Ticket 317]
     }
 }

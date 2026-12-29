@@ -527,7 +527,8 @@ class InvoiceResource extends Resource
                         return response()->streamDownload(function () use ($records) {
                             echo Pdf::loadHTML(
                                 Blade::render('prints/invoices_list', ['records' => $records])
-                            )->stream();
+                            // )->stream();
+                            )->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
                         }, 'lista_fatture_'.date('dFY').'.pdf');
                     }),
                 ]),

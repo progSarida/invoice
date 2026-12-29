@@ -9,17 +9,43 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditTransaction extends EditRecord
 {
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
+
     protected static string $resource = TransactionResource::class;
 
     protected function getHeaderActions(): array
     {
         $currentTransaction = $this->record;
+        // // Precedente per ID: semplicemente ID minore
+        // $previousITransaction = Transaction::where('id', '<', $currentTransaction->id)->orderBy('id', 'desc')->first();
+        // // Successivo per ID: semplicemente ID maggiore
+        // $nextITransaction = Transaction::where('id', '>', $currentTransaction->id)->orderBy('id', 'asc')->first();
+        // // Precedente per date: data precedente O stessa data con ID minore
+        // $previousDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+                // $query->where('date', '<', $currentTransaction->date)
+                    // ->orWhere(function ($q) use ($currentTransaction) {
+                        // $q->where('date', '=', $currentTransaction->date)
+                        // ->where('id', '<', $currentTransaction->id);
+                    // });
+            // })
+            // ->orderBy('date', 'desc')->orderBy('id', 'desc')->first();
+        // // Successivo per date: data successiva O stessa data con ID maggiore
+        // $nextDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+                // $query->where('date', '>', $currentTransaction->date)
+                    // ->orWhere(function ($q) use ($currentTransaction) {
+                        // $q->where('date', '=', $currentTransaction->date)
+                        // ->where('id', '>', $currentTransaction->id);
+                    // });
+            // })
+            // ->orderBy('date', 'asc')->orderBy('id', 'asc')->first();
+        // [Ticket 333] scorrimento limitato all'azienda della registrazione: prima scorreva le registrazioni di tutte le aziende
+        $sameCompany = fn () => Transaction::where('company_id', $currentTransaction->company_id);
         // Precedente per ID: semplicemente ID minore
-        $previousITransaction = Transaction::where('id', '<', $currentTransaction->id)->orderBy('id', 'desc')->first();
+        $previousITransaction = $sameCompany()->where('id', '<', $currentTransaction->id)->orderBy('id', 'desc')->first();
         // Successivo per ID: semplicemente ID maggiore
-        $nextITransaction = Transaction::where('id', '>', $currentTransaction->id)->orderBy('id', 'asc')->first();
+        $nextITransaction = $sameCompany()->where('id', '>', $currentTransaction->id)->orderBy('id', 'asc')->first();
         // Precedente per date: data precedente O stessa data con ID minore
-        $previousDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+        $previousDTransaction = $sameCompany()->where(function ($query) use ($currentTransaction) {
                 $query->where('date', '<', $currentTransaction->date)
                     ->orWhere(function ($q) use ($currentTransaction) {
                         $q->where('date', '=', $currentTransaction->date)
@@ -28,7 +54,7 @@ class EditTransaction extends EditRecord
             })
             ->orderBy('date', 'desc')->orderBy('id', 'desc')->first();
         // Successivo per date: data successiva O stessa data con ID maggiore
-        $nextDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+        $nextDTransaction = $sameCompany()->where(function ($query) use ($currentTransaction) {
                 $query->where('date', '>', $currentTransaction->date)
                     ->orWhere(function ($q) use ($currentTransaction) {
                         $q->where('date', '=', $currentTransaction->date)
@@ -44,7 +70,8 @@ class EditTransaction extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDTransaction) { return $previousDTransaction;})
                 ->action(function () use ($previousDTransaction) {
-                    $this->redirect(TransactionResource::getUrl('edit', ['record' => $previousDTransaction->id]));
+                    // $this->redirect(TransactionResource::getUrl('edit', ['record' => $previousDTransaction->id]));
+                    $this->redirect(static::editOrViewUrl($previousDTransaction));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_d_transaction')
                 ->label('Data succ.')
@@ -52,7 +79,8 @@ class EditTransaction extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDTransaction) { return $nextDTransaction;})
                 ->action(function () use ($nextDTransaction) {
-                    $this->redirect(TransactionResource::getUrl('edit', ['record' => $nextDTransaction->id]));
+                    // $this->redirect(TransactionResource::getUrl('edit', ['record' => $nextDTransaction->id]));
+                    $this->redirect(static::editOrViewUrl($nextDTransaction));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('previous_i_transaction')
                 ->label('Id prec.')
@@ -60,7 +88,8 @@ class EditTransaction extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousITransaction) { return $previousITransaction;})
                 ->action(function () use ($previousITransaction) {
-                    $this->redirect(TransactionResource::getUrl('edit', ['record' => $previousITransaction->id]));
+                    // $this->redirect(TransactionResource::getUrl('edit', ['record' => $previousITransaction->id]));
+                    $this->redirect(static::editOrViewUrl($previousITransaction));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_transaction')
                 ->label('Id succ.')
@@ -68,7 +97,8 @@ class EditTransaction extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextITransaction) { return $nextITransaction;})
                 ->action(function () use ($nextITransaction) {
-                    $this->redirect(TransactionResource::getUrl('edit', ['record' => $nextITransaction->id]));
+                    // $this->redirect(TransactionResource::getUrl('edit', ['record' => $nextITransaction->id]));
+                    $this->redirect(static::editOrViewUrl($nextITransaction));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Actions\ViewAction::make(),
             // Actions\DeleteAction::make(),

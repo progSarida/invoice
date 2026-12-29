@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class ContainerResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = Container::class;
 
     public static ?string $pluralModelLabel = 'Repertorio';
@@ -57,10 +59,11 @@ class ContainerResource extends Resource
         return ["Cliente"=>$record->client->denomination];
     }
 
-    public static function getGlobalSearchResultUrl(Model $record): string
-    {
-        return ContainerResource::getUrl('edit', ['record' => $record]);
-    }
+    // sostituito da GlobalSearchToView: la ricerca globale porta in visualizzazione [Ticket 333]
+    // public static function getGlobalSearchResultUrl(Model $record): string
+    // {
+    //     return ContainerResource::getUrl('edit', ['record' => $record]);
+    // }
 
     public static function form(Form $form): Form
     {

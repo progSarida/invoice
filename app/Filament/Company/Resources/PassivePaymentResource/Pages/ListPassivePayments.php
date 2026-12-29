@@ -4,6 +4,7 @@ namespace App\Filament\Company\Resources\PassivePaymentResource\Pages;
 
 use App\Filament\Company\Resources\PassivePaymentResource;
 use App\Filament\Exports\PassivePaymentExporter;
+use App\Filament\Support\SavesFilteredNavigation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions;
 use Filament\Actions\ExportAction;
@@ -14,6 +15,9 @@ use Illuminate\Support\Facades\Blade;
 
 class ListPassivePayments extends ListRecords
 {
+    // salva gli ID filtrati per lo scorrimento dalle pagine di dettaglio [Ticket 182, 184]
+    use SavesFilteredNavigation;
+
     protected static string $resource = PassivePaymentResource::class;
 
     protected function getHeaderActions(): array
@@ -51,7 +55,8 @@ class ListPassivePayments extends ListRecords
                             'isFontSubsettingEnabled' => true,
                         ]);
 
-                        echo $pdf->stream();
+                        // echo $pdf->stream();
+                        echo $pdf->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
                     }, $fileName);
                 }),
             ExportAction::make('esporta')

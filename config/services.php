@@ -55,5 +55,7 @@ return [
     ],
     'andxor' => [
         'wsdl_url'      => env('WSDL_URL'),
+        // controllo del limite di 5 MB degli allegati trasmessi allo SDI; false solo per prove [Ticket 331]
+        'attachments_size_check' => env('SDI_ATTACHMENTS_SIZE_CHECK', true),
     ],
 ];

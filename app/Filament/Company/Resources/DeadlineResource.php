@@ -106,6 +106,8 @@ class DeadlineResource extends Resource
                 ToggleColumn::make('dispatched')
                     ->label('Rispetatta')
                     ->sortable()
+                    ->disabled(fn (\App\Models\Deadline $record): bool => \App\Services\RecordLocks::lockedByOther($record) !== null)   // scadenza in modifica da un altro utente [Ticket 333]
+                    ->tooltip(fn (\App\Models\Deadline $record): ?string => ($lock = \App\Services\RecordLocks::lockedByOther($record)) ? \App\Services\RecordLocks::reason($lock, $record) : null)
                     ->afterStateUpdated(function (\App\Models\Deadline $record, bool $state) {
                         if ($state) {
                             $record->dispatched = true;
@@ -124,7 +126,9 @@ class DeadlineResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina scadenze in modifica da altri [Ticket 333]
                 ]),
             ]);
     }

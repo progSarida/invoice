@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Auth;
 
 class EditSupplier extends EditRecord
 {
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
+
     protected static string $resource = SupplierResource::class;
 
     public function getTitle(): string | Htmlable
@@ -33,7 +35,8 @@ class EditSupplier extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousASupplier) { return $previousASupplier;})
                 ->action(function () use ($previousASupplier) {
-                    $this->redirect(SupplierResource::getUrl('edit', ['record' => $previousASupplier->id]));
+                    // $this->redirect(SupplierResource::getUrl('edit', ['record' => $previousASupplier->id]));
+                    $this->redirect(static::editOrViewUrl($previousASupplier));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_a_supplier')
                 ->label('Alfabetico succ.')
@@ -41,7 +44,8 @@ class EditSupplier extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextASupplier) { return $nextASupplier;})
                 ->action(function () use ($nextASupplier) {
-                    $this->redirect(SupplierResource::getUrl('edit', ['record' => $nextASupplier->id]));
+                    // $this->redirect(SupplierResource::getUrl('edit', ['record' => $nextASupplier->id]));
+                    $this->redirect(static::editOrViewUrl($nextASupplier));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Scorrimento id
             Actions\Action::make('previous_i_supplier')
@@ -50,7 +54,8 @@ class EditSupplier extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousISupplier) { return $previousISupplier;})
                 ->action(function () use ($previousISupplier) {
-                    $this->redirect(SupplierResource::getUrl('edit', ['record' => $previousISupplier->id]));
+                    // $this->redirect(SupplierResource::getUrl('edit', ['record' => $previousISupplier->id]));
+                    $this->redirect(static::editOrViewUrl($previousISupplier));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_supplier')
                 ->label('Id succ.')
@@ -58,7 +63,8 @@ class EditSupplier extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextISupplier) { return $nextISupplier;})
                 ->action(function () use ($nextISupplier) {
-                    $this->redirect(SupplierResource::getUrl('edit', ['record' => $nextISupplier->id]));
+                    // $this->redirect(SupplierResource::getUrl('edit', ['record' => $nextISupplier->id]));
+                    $this->redirect(static::editOrViewUrl($nextISupplier));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Actions\DeleteAction::make()
             //     ->visible(fn (): bool => Auth::user()->isManager()),

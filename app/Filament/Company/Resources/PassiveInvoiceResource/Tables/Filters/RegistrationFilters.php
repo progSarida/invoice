@@ -62,6 +62,15 @@ class RegistrationFilters
                 ->searchable()
                 ->columnSpan(['default' => 'full', 'lg' => 6])
                 ->preload(),
+            // fatture scaricate dallo SdI o inserite dall'operatore (colonna downloaded) [Ticket 334]
+            SelectFilter::make('downloaded')
+                ->label('Origine')
+                ->placeholder('Tutte')
+                ->options([
+                    '1' => 'Scaricate dallo SDI',
+                    '0' => 'Inserite a mano',
+                ])
+                ->columnSpan(['default' => 'full', 'lg' => 6]),
         ];
     }
 }

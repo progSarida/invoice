@@ -2,6 +2,7 @@
 
 namespace App\Filament\Company\Resources\PassiveInvoiceResource\Pages;
 
+use App\Filament\Support\ScrollsFilteredNavigation;
 use App\Enums\PaymentType;
 use App\Enums\PiValidationStatus;
 use App\Filament\Company\Resources\PassiveInvoiceResource;
@@ -20,10 +21,15 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Colors\Color;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 
 class EditPassiveInvoice extends EditRecord
 {
+    // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
+    use ScrollsFilteredNavigation;
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica: copre operazioni, voci e pagamenti della fattura [Ticket 333]
+
     protected static string $resource = PassiveInvoiceResource::class;
 
     #[On('refreshEditPage')]
@@ -47,11 +53,11 @@ class EditPassiveInvoice extends EditRecord
     {
          $currentDoc = $this->record;
         // Precedente per ID: semplicemente ID minore
-        $previousIDoc = PassiveInvoice::where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
+        $previousIDoc = $this->filteredNavigationQuery()->where('id', '<', $currentDoc->id)->orderBy('id', 'desc')->first();
         // Successivo per ID: semplicemente ID maggiore
-        $nextIDoc = PassiveInvoice::where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
+        $nextIDoc = $this->filteredNavigationQuery()->where('id', '>', $currentDoc->id)->orderBy('id', 'asc')->first();
         // Precedente per invoice_date: data precedente O stessa data con ID minore
-        $previousDDoc = PassiveInvoice::where(function ($query) use ($currentDoc) {
+        $previousDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '<', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)
@@ -60,7 +66,7 @@ class EditPassiveInvoice extends EditRecord
             })
             ->orderBy('invoice_date', 'desc')->orderBy('id', 'desc')->first();
         // Successivo per invoice_date: data successiva O stessa data con ID maggiore
-        $nextDDoc = PassiveInvoice::where(function ($query) use ($currentDoc) {
+        $nextDDoc = $this->filteredNavigationQuery()->where(function ($query) use ($currentDoc) {
                 $query->where('invoice_date', '>', $currentDoc->invoice_date)
                     ->orWhere(function ($q) use ($currentDoc) {
                         $q->where('invoice_date', '=', $currentDoc->invoice_date)
@@ -77,7 +83,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDDoc) { return $previousDDoc;})
                 ->action(function () use ($previousDDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousDDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_d_doc')
                 ->label('Data succ.')
@@ -85,7 +92,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDDoc) { return $nextDDoc;})
                 ->action(function () use ($nextDDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextDDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('previous_i_doc')
                 ->label('Id prec.')
@@ -93,7 +101,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousIDoc) { return $previousIDoc;})
                 ->action(function () use ($previousIDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousIDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_doc')
                 ->label('Id succ.')
@@ -101,7 +110,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextIDoc) { return $nextIDoc;})
                 ->action(function () use ($nextIDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextIDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Pagamenti registrati prima dell'arrivo della fattura (anticipati): elenco cliccabile per collegarli alla fattura.
             // Visibile solo a chi può creare o modificare i pagamenti e solo se il fornitore ha pagamenti anticipati.
@@ -122,6 +132,7 @@ class EditPassiveInvoice extends EditRecord
                         'type' => $payment->payment_type ? PaymentType::tryFrom(strtolower($payment->payment_type))?->getLabel() : null,  // sul passivo è salvato il codice (MP05)
                         'note' => $payment->note,
                         'comparison' => $this->compareWithResidual($payment, $record),
+                        'locked' => ($lock = \App\Services\RecordLocks::lockedByOther($payment)) ? \App\Services\RecordLocks::reason($lock, $payment) : null,  // in modifica da un altro utente: non si collega [Ticket 333]
                     ]),
                 ]))
                 ->modalSubmitAction(false)                                                      // il collegamento avviene cliccando il pagamento
@@ -132,6 +143,7 @@ class EditPassiveInvoice extends EditRecord
                     ->icon('fluentui-checkmark-starburst-20-o')
                     ->requiresConfirmation()
                     ->visible(fn ($record) => !$record?->pi_validation_id)
+                    ->disabledWhenRecordLocked(fn (PassiveInvoice $record) => $record->missingItemsReason())     // disattivata se la fattura non ha voci, motivo nel tooltip [Ticket 327]
                     ->form([
                         Select::make('pi_validation_id')
                             ->label('')
@@ -238,7 +250,18 @@ class EditPassiveInvoice extends EditRecord
                                 ->toArray())
                             ->default(fn (PassiveInvoice $record) => $record->parent_id)
                             ->searchable()
-                            ->required(),
+                            ->required()
+                            // [Ticket 333] il collegamento ricalcola il totale note della fattura scelta e di quella collegata prima:
+                            // non si fa se una delle due è in modifica da un altro utente (salvando riscriverebbe il totale vecchio)
+                            ->rule(fn (PassiveInvoice $record) => function (string $attribute, $value, \Closure $fail) use ($record): void {
+                                foreach (array_unique(array_filter([$value, $record->parent_id])) as $id) {
+                                    if (($invoice = PassiveInvoice::find($id)) && ($lock = \App\Services\RecordLocks::lockedByOther($invoice))) {
+                                        $which = (string) $id === (string) $record->parent_id && (string) $id !== (string) $value ? 'La fattura collegata finora' : 'La fattura scelta';
+                                        $fail("{$which} (n. {$invoice->number}) è " . lcfirst(\App\Services\RecordLocks::reason($lock)) . ': non si può collegare la nota.');
+                                        return;
+                                    }
+                                }
+                            }),
                     ])
                     ->action(function (PassiveInvoice $record, array $data) {
                         $oldParent = $record->parent;
@@ -383,6 +406,11 @@ class EditPassiveInvoice extends EditRecord
                     return;
                 }
 
+                if ($lock = \App\Services\RecordLocks::lockedByOther($payment)) {                // pagamento aperto in modifica da un altro utente [Ticket 333]
+                    Notification::make()->title('Collegamento non consentito')->body('Il pagamento è ' . lcfirst(\App\Services\RecordLocks::reason($lock, $payment)) . '.')->danger()->send();
+                    return;
+                }
+
                 $validation = null;
                 if (!$record->pi_validation_id) {                                               // fattura da validare: uso la voce 'Pagamento anticipato'
                     $validation = PiValidation::where('company_id', $record->company_id)
@@ -423,6 +451,23 @@ class EditPassiveInvoice extends EditRecord
     public function hasCombinedRelationManagerTabsWithContent(): bool
     {
         return true;
+    }
+
+    /**
+     * [Ticket 327] Senza voci (e con dovuto a zero) la fattura non si salva. Errore di validazione e non halt():
+     * save() assorbe halt() e "Salva & nuovo" proseguirebbe verso la creazione
+     */
+    protected function beforeSave(): void
+    {
+        if ($reason = $this->getRecord()->fresh()->missingItemsReason()) {                          // dovuto riletto: le voci si salvano a parte
+            Notification::make()
+                ->title('Fattura non salvata')
+                ->body($reason)
+                ->danger()
+                ->send();
+
+            throw ValidationException::withMessages(['data.total' => $reason]);
+        }
     }
 
     protected function getFormActions(): array

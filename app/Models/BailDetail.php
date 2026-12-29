@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\BailStatus;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class BailDetail extends Model
 {
@@ -46,6 +47,19 @@ class BailDetail extends Model
 
         static::updating(function ($detail) {
             //
+        });
+
+        // attestazione di svincolo tolta o sostituita (es. 'Annulla svincolo'): si cancella il file vecchio dal disco
+        // di caricamento di Filament e il suo record nella sezione Allegati [Ticket 229]
+        static::updated(function ($detail) {
+            $oldReleasePath = $detail->getOriginal('release_path');
+            if ($detail->wasChanged('release_path') && filled($oldReleasePath)) {
+                Storage::disk(config('filament.default_filesystem_disk'))->delete($oldReleasePath);
+                Attachment::where('attachment_type', 'bail_release')
+                    ->where('element_id', $detail->id)
+                    ->where('attachment_path', $oldReleasePath)
+                    ->delete();
+            }
         });
 
         static::saved(function ($detail) {

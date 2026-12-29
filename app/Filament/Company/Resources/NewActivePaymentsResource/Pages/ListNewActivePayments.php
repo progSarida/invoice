@@ -4,6 +4,7 @@ namespace App\Filament\Company\Resources\NewActivePaymentsResource\Pages;
 
 use App\Filament\Company\Resources\NewActivePaymentsResource;
 use App\Filament\Exports\ActivePaymentsExporter;
+use App\Filament\Support\SavesFilteredNavigation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions;
 use Filament\Actions\ExportAction;
@@ -15,6 +16,9 @@ use Illuminate\Support\Facades\Blade;
 
 class ListNewActivePayments extends ListRecords
 {
+    // salva gli ID filtrati per lo scorrimento dalle pagine di dettaglio [Ticket 182, 184]
+    use SavesFilteredNavigation;
+
     protected static string $resource = NewActivePaymentsResource::class;
 
     protected function getHeaderActions(): array
@@ -64,7 +68,8 @@ class ListNewActivePayments extends ListRecords
                             'isFontSubsettingEnabled' => true, // Ottimizza i font
                         ]);
 
-                        echo $pdf->stream();
+                        // echo $pdf->stream();
+                        echo $pdf->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
                     }, $fileName);
 
                     // Invia notifica di conferma

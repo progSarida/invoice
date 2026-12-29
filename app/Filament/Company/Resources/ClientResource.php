@@ -27,6 +27,8 @@ use Illuminate\Support\Facades\Auth;
 
 class ClientResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = Client::class;
 
     public static ?string $pluralModelLabel = 'Clienti';
@@ -48,10 +50,11 @@ class ClientResource extends Resource
         return ["Tipo"=>$record->type->getLabel(), "Codice cliente"=>$record->ipa_code];
     }
 
-    public static function getGlobalSearchResultUrl(Model $record): string
-    {
-        return ClientResource::getUrl('edit', ['record' => $record]);
-    }
+    // sostituito da GlobalSearchToView: la ricerca globale porta in visualizzazione [Ticket 333]
+    // public static function getGlobalSearchResultUrl(Model $record): string
+    // {
+    //     return ClientResource::getUrl('edit', ['record' => $record]);
+    // }
 
     public static function form(Form $form): Form
     {
@@ -308,9 +311,12 @@ class ClientResource extends Resource
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make()
-                        ->visible(fn (): bool => Auth::user()->isManager()),
+                        ->visible(fn (): bool => Auth::user()->isManager())
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina clienti in modifica da altri [Ticket 333]
                 ]),
             ]);
+            // ->checkIfRecordIsSelectableUsing(fn (Model $record): bool => ! \App\Services\RecordLocks::lockedByOther($record));    // clienti in modifica da altri non selezionabili [Ticket 333]
+            //   tolto: Filament lo valuta su tutti i record filtrati a ogni caricamento (lento); controllo spostato nel before dell'eliminazione
     }
 
     public static function getRelations(): array

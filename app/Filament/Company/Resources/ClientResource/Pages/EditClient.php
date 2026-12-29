@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Auth;
 
 class EditClient extends EditRecord
 {
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
+
     protected static string $resource = ClientResource::class;
 
     public function getTitle(): string | Htmlable
@@ -41,7 +43,8 @@ class EditClient extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousAClient) { return $previousAClient;})
                 ->action(function () use ($previousAClient) {
-                    $this->redirect(ClientResource::getUrl('edit', ['record' => $previousAClient->id]));
+                    // $this->redirect(ClientResource::getUrl('edit', ['record' => $previousAClient->id]));
+                    $this->redirect(static::editOrViewUrl($previousAClient));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_a_client')
                 ->label('Alfabetico succ.')
@@ -49,7 +52,8 @@ class EditClient extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextAClient) { return $nextAClient;})
                 ->action(function () use ($nextAClient) {
-                    $this->redirect(ClientResource::getUrl('edit', ['record' => $nextAClient->id]));
+                    // $this->redirect(ClientResource::getUrl('edit', ['record' => $nextAClient->id]));
+                    $this->redirect(static::editOrViewUrl($nextAClient));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Scorrimento alfabetico
             Actions\Action::make('previous_i_client')
@@ -58,7 +62,8 @@ class EditClient extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousIClient) { return $previousIClient;})
                 ->action(function () use ($previousIClient) {
-                    $this->redirect(ClientResource::getUrl('edit', ['record' => $previousIClient->id]));
+                    // $this->redirect(ClientResource::getUrl('edit', ['record' => $previousIClient->id]));
+                    $this->redirect(static::editOrViewUrl($previousIClient));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_client')
                 ->label('Id succ.')
@@ -66,7 +71,8 @@ class EditClient extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextIClient) { return $nextIClient;})
                 ->action(function () use ($nextIClient) {
-                    $this->redirect(ClientResource::getUrl('edit', ['record' => $nextIClient->id]));
+                    // $this->redirect(ClientResource::getUrl('edit', ['record' => $nextIClient->id]));
+                    $this->redirect(static::editOrViewUrl($nextIClient));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Actions\DeleteAction::make()
             //     ->keyBindings(['f4'])
