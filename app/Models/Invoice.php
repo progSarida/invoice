@@ -123,6 +123,32 @@ class Invoice extends Model
         return $this->hasMany(InvoiceItem::class,'invoice_id','id');
     }
 
+    /**
+     * [Ticket 327] Motivo per cui il documento non si può salvare né inviare allo SDI: totale a zero.
+     * Fatture e note di variazione non possono essere a zero, i preavvisi (TD00) sì.
+     * $docTypeName: tipo scelto nel modulo, se diverso da quello salvato
+     */
+    public function zeroTotalReason(?string $docTypeName = null): ?string
+    {
+        $docTypeName ??= $this->docType?->name;
+
+        if ($docTypeName === 'TD00' || (float) $this->total != 0.0) {
+            return null;
+        }
+
+        return 'Totale del documento a zero: inserire le voci (solo i preavvisi possono essere a zero)';
+    }
+
+    /**
+     * [Ticket 327] Motivo per cui il preavviso non si può convertire in fattura: totale a zero
+     */
+    public function conversionBlockReason(): ?string
+    {
+        return (float) $this->total == 0.0
+            ? 'Preavviso a zero: inserire le voci prima di convertirlo in fattura'
+            : null;
+    }
+
     public function sdiNotifications(){
         return $this->hasMany(SdiNotification::class);
     }

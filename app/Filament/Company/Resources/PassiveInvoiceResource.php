@@ -341,7 +341,8 @@ class PassiveInvoiceResource extends Resource
                     // ->icon('fluentui-checkmark-starburst-20-o')
                     ->requiresConfirmation()
                     ->visible(fn (PassiveInvoice $record) => !$record?->pi_validation_id && auth()->user()->can('update', $record))
-                    ->disabledWhenRecordLocked()                    // disabilitato se la fattura è in modifica da un altro utente [Ticket 333]
+                    // ->disabledWhenRecordLocked()                    // disabilitato se la fattura è in modifica da un altro utente [Ticket 333]
+                    ->disabledWhenRecordLocked(fn (PassiveInvoice $record) => $record->missingItemsReason())     // anche se la fattura non ha voci [Ticket 327]
                     ->form([
                         Select::make('pi_validation_id')
                             ->label('')

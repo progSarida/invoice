@@ -4,6 +4,7 @@ namespace App\Filament\Company\Resources\NewInvoiceResource\Forms\Sections;
 
 use App\Filament\Company\Resources\NewInvoiceResource\Forms\Schemas\InvoiceItemFields;
 use App\Filament\Company\Resources\PostalExpenseResource;
+use App\Models\DocType;
 use App\Models\Invoice;
 use App\Models\PostalExpense;
 use Filament\Forms;
@@ -36,6 +37,14 @@ class NewInvoiceItemsSection
                     ->schema(InvoiceItemFields::make())
                     ->columns(12)
                     ->defaultItems(0)
+                    // fatture e note di variazione non possono essere a zero: senza spese di notifica serve almeno una voce;
+                    // i preavvisi (TD00) possono essere creati senza voci [Ticket 327]
+                    ->required(fn (Get $get): bool => self::itemsRequired($get))
+                    ->minItems(fn (Get $get): ?int => self::itemsRequired($get) ? 1 : null)
+                    ->validationMessages([
+                        'required' => 'Inserire almeno una voce: solo i preavvisi possono essere senza voci.',
+                        'min' => 'Inserire almeno una voce: solo i preavvisi possono essere senza voci.',
+                    ])
                     ->addActionLabel('Aggiungi voce')
                     ->reorderable(false)
                     ->collapsible()
@@ -66,6 +75,21 @@ class NewInvoiceItemsSection
                     ->addable(false)
                     ->reorderable(false),
             ]);
+    }
+
+    /**
+     * [Ticket 327] Le voci sono obbligatorie se il documento non è un preavviso (TD00)
+     * e non ci sono spese di notifica da fatturare (diventano voci al salvataggio)
+     */
+    private static function itemsRequired(Get $get): bool
+    {
+        $docTypeId = $get('doc_type_id');
+
+        if (blank($docTypeId) || filled($get('new_postal_expenses'))) {
+            return false;
+        }
+
+        return DocType::whereKey($docTypeId)->value('name') !== 'TD00';
     }
 
     /**

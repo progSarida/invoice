@@ -340,6 +340,7 @@ Log::info('Commit');
                     ->icon('heroicon-o-document-duplicate')
                     ->color('warning')
                     ->visible(fn($record) => $record->docType->name == 'TD00')
+                    ->disabledWhenRecordLocked(fn (Invoice $record) => $record->fresh()->conversionBlockReason())   // disattivato se il preavviso è a zero, motivo nel tooltip [Ticket 327]
                     ->requiresConfirmation()
                     ->modalHeading('Converti in Fattura')
                     ->modalDescription('Vuoi convertire il preavviso di fattura in una fattura?')
@@ -469,6 +470,7 @@ Log::info('Commit');
                 Actions\Action::make('sendInvoice')
                     ->label('Invia a SDI')
                     ->icon('tabler-send')
+                    ->disabledWhenRecordLocked(fn (Invoice $record) => $record->fresh()->zeroTotalReason())         // disattivato se il totale è a zero, motivo nel tooltip [Ticket 327]
                     ->visible(function($record) {
                         $prec = Invoice::where('year', $record->year)
                                     ->where('sectional_id', $record->sectional_id)
@@ -923,6 +925,25 @@ Log::info('Commit');
         }
 
         return $data;
+    }
+
+    /**
+     * [Ticket 327] Fatture e note di variazione a zero non si salvano (i preavvisi sì). Conta il tipo scelto nel modulo.
+     * Errore di validazione e non halt(): save() assorbe halt() e "Salva & nuovo" proseguirebbe verso la creazione
+     */
+    protected function beforeSave(): void
+    {
+        $docTypeName = DocType::whereKey($this->data['doc_type_id'] ?? null)->value('name');
+
+        if ($reason = $this->getRecord()->fresh()->zeroTotalReason($docTypeName)) {                    // totale riletto: le voci si salvano a parte
+            Notification::make()
+                ->title('Documento non salvato')
+                ->body($reason)
+                ->danger()
+                ->send();
+
+            throw \Illuminate\Validation\ValidationException::withMessages(['data.total' => $reason]);
+        }
     }
 
     public function hasCombinedRelationManagerTabsWithContent(): bool

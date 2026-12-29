@@ -21,6 +21,7 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Colors\Color;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 
 class EditPassiveInvoice extends EditRecord
@@ -142,6 +143,7 @@ class EditPassiveInvoice extends EditRecord
                     ->icon('fluentui-checkmark-starburst-20-o')
                     ->requiresConfirmation()
                     ->visible(fn ($record) => !$record?->pi_validation_id)
+                    ->disabledWhenRecordLocked(fn (PassiveInvoice $record) => $record->missingItemsReason())     // disattivata se la fattura non ha voci, motivo nel tooltip [Ticket 327]
                     ->form([
                         Select::make('pi_validation_id')
                             ->label('')
@@ -449,6 +451,23 @@ class EditPassiveInvoice extends EditRecord
     public function hasCombinedRelationManagerTabsWithContent(): bool
     {
         return true;
+    }
+
+    /**
+     * [Ticket 327] Senza voci (e con dovuto a zero) la fattura non si salva. Errore di validazione e non halt():
+     * save() assorbe halt() e "Salva & nuovo" proseguirebbe verso la creazione
+     */
+    protected function beforeSave(): void
+    {
+        if ($reason = $this->getRecord()->fresh()->missingItemsReason()) {                          // dovuto riletto: le voci si salvano a parte
+            Notification::make()
+                ->title('Fattura non salvata')
+                ->body($reason)
+                ->danger()
+                ->send();
+
+            throw ValidationException::withMessages(['data.total' => $reason]);
+        }
     }
 
     protected function getFormActions(): array

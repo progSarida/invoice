@@ -331,6 +331,20 @@ class PassiveInvoice extends Model
     }
 
     /**
+     * [Ticket 327] Motivo per cui la fattura non si può salvare né validare: nessuna voce e dovuto a zero
+     * (senza voci non avrebbe importo e non comparirebbe nei pagamenti). Le fatture a zero con le voci
+     * sono ammesse; quelle vecchie senza voci ma con un dovuto restano libere
+     */
+    public function missingItemsReason(): ?string
+    {
+        if ((float) $this->total != 0.0 || $this->passiveItems()->exists()) {
+            return null;
+        }
+
+        return 'Fattura senza voci: inserire almeno una voce';
+    }
+
+    /**
      * Residuo tra il dovuto e quanto già coperto da pagamenti e note di credito.
      */
     public function getResidualAttribute(): float

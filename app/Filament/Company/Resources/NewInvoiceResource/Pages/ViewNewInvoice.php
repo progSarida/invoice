@@ -526,7 +526,8 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                     ->icon('heroicon-o-document-duplicate')
                     ->color('warning')
                     ->visible(fn($record) => $record->docType->name == 'TD00')
-                    ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
+                    // ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
+                    ->disabledWhenRecordLocked(fn (Invoice $record) => $record->fresh()->conversionBlockReason())   // anche se il preavviso è a zero [Ticket 327]
                     ->requiresConfirmation()
                     ->modalHeading('Converti in Fattura')
                     ->modalDescription('Vuoi convertire il preavviso di fattura in una fattura?')
