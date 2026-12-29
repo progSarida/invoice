@@ -75,6 +75,7 @@ class BaseInfoSection
             })
             ->getOptionLabelFromRecordUsing(fn (Model $record) => $record->denomination)
             ->required()
+            ->rule(fn () => \App\Services\RecordLocks::parentRule(Client::class, 'Il cliente', 'spese di notifica'))   // [Ticket 333] niente spese nuove per un cliente in modifica da un altro
             ->searchable('denomination')
             ->live()
             ->placeholder('Seleziona')

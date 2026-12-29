@@ -45,6 +45,17 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
+        // ->disabledWhenRecordLocked(): pulsante disabilitato, con il motivo nel tooltip, se il record è in modifica da un altro utente [Ticket 333]
+        // foreach ([\Filament\Actions\Action::class, \Filament\Tables\Actions\Action::class] as $actionClass) {
+        foreach ([\Filament\Actions\Action::class, \Filament\Tables\Actions\Action::class, \Filament\Tables\Actions\BulkAction::class] as $actionClass) {     // anche le azioni massive (es. elimina pagamenti selezionati)
+            // $actionClass::macro('disabledWhenRecordLocked', function () {
+            //     return \App\Services\RecordLocks::guardAction($this);
+            // });
+            $actionClass::macro('disabledWhenRecordLocked', function (?\Closure $extraReason = null) {      // $extraReason: altro motivo di blocco, ricevuto il record
+                return \App\Services\RecordLocks::guardAction($this, $extraReason);
+            });
+        }
+
         FileUpload::configureUsing(function (FileUpload $component): void {
 
                 $diskName = $component->getDiskName() ?? Config::get('filesystems.default');

@@ -16,6 +16,7 @@ class EditPassivePayment extends EditRecord
 {
     // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
     use ScrollsFilteredNavigation;
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica, anche quando la fattura del pagamento è in modifica da un altro [Ticket 333]
 
     protected static string $resource = PassivePaymentResource::class;
 
@@ -48,7 +49,8 @@ class EditPassivePayment extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDPayment) { return $previousDPayment;})
                 ->action(function () use ($previousDPayment) {
-                    $this->redirect(PassivePaymentResource::getUrl('edit', ['record' => $previousDPayment->id]));
+                    // $this->redirect(PassivePaymentResource::getUrl('edit', ['record' => $previousDPayment->id]));
+                    $this->redirect(static::editOrViewUrl($previousDPayment));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_doc')
                 ->label('Data succ.')
@@ -56,7 +58,8 @@ class EditPassivePayment extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDPayment) { return $nextDPayment;})
                 ->action(function () use ($nextDPayment) {
-                    $this->redirect(PassivePaymentResource::getUrl('edit', ['record' => $nextDPayment->id]));
+                    // $this->redirect(PassivePaymentResource::getUrl('edit', ['record' => $nextDPayment->id]));
+                    $this->redirect(static::editOrViewUrl($nextDPayment));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Actions\DeleteAction::make()
             //     ->visible(fn (): bool => Auth::user()->isManager()),

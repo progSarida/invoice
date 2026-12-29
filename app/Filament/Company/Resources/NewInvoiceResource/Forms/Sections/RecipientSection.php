@@ -406,7 +406,8 @@ class RecipientSection
                                     ->actions([
                                             \Filament\Notifications\Actions\Action::make('edit')
                                                 ->label('Vai al contratto')
-                                                ->url(NewContractResource::getUrl('edit', ['record' => $contract->id]))
+                                                // ->url(NewContractResource::getUrl('edit', ['record' => $contract->id]))
+                                                ->url(NewContractResource::getUrl('view', ['record' => $contract->id]))     // le notifiche portano in visualizzazione [Ticket 333]
                                                 ->openUrlInNewTab()
                                                 ->color('warning'),
                                         ])
@@ -461,7 +462,8 @@ class RecipientSection
                                         ->actions([
                                             \Filament\Notifications\Actions\Action::make('edit')
                                                 ->label('Vai al contratto')
-                                                ->url(NewContractResource::getUrl('edit', ['record' => $contract->id]))
+                                                // ->url(NewContractResource::getUrl('edit', ['record' => $contract->id]))
+                                                ->url(NewContractResource::getUrl('view', ['record' => $contract->id]))     // le notifiche portano in visualizzazione [Ticket 333]
                                                 ->openUrlInNewTab()
                                                 ->color('warning'),
                                         ])

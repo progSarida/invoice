@@ -70,7 +70,8 @@ class ListClients extends ListRecords
                                 ])
                             )
                                 ->setPaper('A4', 'landscape')
-                                ->stream();
+                                // ->stream();
+                                ->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
                         }, 'Clienti.pdf');
 
                     Notification::make()
@@ -1033,7 +1034,8 @@ class ListClients extends ListRecords
                 ])
             )
                 ->setPaper('A4', 'portrait')
-                ->stream();
+                // ->stream();
+                ->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
         }, "Partitario{$clientName}{$type}{$span}.pdf");
     }
 

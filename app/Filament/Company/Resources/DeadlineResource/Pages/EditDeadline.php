@@ -9,6 +9,8 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditDeadline extends EditRecord
 {
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
+
     protected static string $resource = DeadlineResource::class;
 
     protected function getHeaderActions(): array
@@ -85,7 +87,8 @@ class EditDeadline extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDDeadline) { return $previousDDeadline;})
                 ->action(function () use ($previousDDeadline) {
-                    $this->redirect(DeadlineResource::getUrl('edit', ['record' => $previousDDeadline->id]));
+                    // $this->redirect(DeadlineResource::getUrl('edit', ['record' => $previousDDeadline->id]));
+                    $this->redirect(static::editOrViewUrl($previousDDeadline));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_d_deadline')
                 ->label('Data succ.')
@@ -93,7 +96,8 @@ class EditDeadline extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDDeadline) { return $nextDDeadline;})
                 ->action(function () use ($nextDDeadline) {
-                    $this->redirect(DeadlineResource::getUrl('edit', ['record' => $nextDDeadline->id]));
+                    // $this->redirect(DeadlineResource::getUrl('edit', ['record' => $nextDDeadline->id]));
+                    $this->redirect(static::editOrViewUrl($nextDDeadline));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('previous_i_deadline')
                 ->label('Id prec.')
@@ -101,7 +105,8 @@ class EditDeadline extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousIDeadline) { return $previousIDeadline;})
                 ->action(function () use ($previousIDeadline) {
-                    $this->redirect(DeadlineResource::getUrl('edit', ['record' => $previousIDeadline->id]));
+                    // $this->redirect(DeadlineResource::getUrl('edit', ['record' => $previousIDeadline->id]));
+                    $this->redirect(static::editOrViewUrl($previousIDeadline));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_deadline')
                 ->label('Id succ.')
@@ -109,7 +114,8 @@ class EditDeadline extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextIDeadline) { return $nextIDeadline;})
                 ->action(function () use ($nextIDeadline) {
-                    $this->redirect(DeadlineResource::getUrl('edit', ['record' => $nextIDeadline->id]));
+                    // $this->redirect(DeadlineResource::getUrl('edit', ['record' => $nextIDeadline->id]));
+                    $this->redirect(static::editOrViewUrl($nextIDeadline));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Actions\DeleteAction::make(),
         ];

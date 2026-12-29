@@ -4,6 +4,7 @@ namespace App\Filament\Company\Resources\PostalExpenseResource\Forms\Sections;
 
 use App\Enums\Month;
 use App\Enums\NotifyType;
+use App\Filament\Company\Resources\PostalExpenseResource\Pages\EditPostalExpense;
 use App\Services\CurrencyService;
 use Filament\Forms;
 use Filament\Forms\Components\Placeholder;
@@ -161,9 +162,20 @@ class NotificationSection
                     ->color(function($record){
                         return $record?->notify_attachment_path ? 'danger' : 'gray';
                     })
-                    ->tooltip(function($record){
-                        return $record?->notify_attachment_path ? 'Elimina allegato' : 'Caricare uno o più pdf';
+                    // ->tooltip(function($record){
+                    //     return $record?->notify_attachment_path ? 'Elimina allegato' : 'Caricare uno o più pdf';
+                    // })
+                    // [Ticket 333] Elimina allegato disattivato in visualizzazione, con la spesa collegata a una fattura o bloccata da un altro utente
+                    ->disabled(fn ($record, $component): bool => $record?->notify_attachment_path && EditPostalExpense::attachmentDeleteBlockReason($record, $component) !== null)
+                    ->tooltip(function($record, $component){
+                        if (! $record?->notify_attachment_path) {
+                            return 'Caricare uno o più pdf';
+                        }
+                        return EditPostalExpense::attachmentDeleteBlockReason($record, $component) ?? 'Elimina allegato';
                     })
+                    ->extraAttributes(fn ($record, $component): array => $record?->notify_attachment_path && EditPostalExpense::attachmentDeleteBlockReason($record, $component) !== null
+                        ? ['disabled' => false, 'style' => 'pointer-events: auto; cursor: not-allowed; opacity: 0.7;']   // il tooltip si vede anche da disattivato
+                        : [])
                     ->requiresConfirmation()
                     ->modalHeading('Conferma eliminazione')
                     ->modalDescription('Vuoi davvero eliminare questo allegato? L\'operazione non può essere annullata.')

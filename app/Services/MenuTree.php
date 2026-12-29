@@ -81,6 +81,25 @@ class MenuTree
     }
 
     /**
+     * Indica se la pagina o resource compare nel menù del pannello e dell'azienda correnti, con le stesse
+     * regole di build(): collocata nell'albero, oppure non collocata ma senza navigationParentItem.
+     * I permessi dell'utente non sono controllati qui [Ticket 333]
+     */
+    public static function contains(string $class): bool
+    {
+        $panel = Filament::getCurrentPanel();
+
+        if (! $panel || ! $class::shouldRegisterNavigation()) {
+            return false;
+        }
+
+        $placed = static::nodes($panel->getId(), Filament::getTenant()?->getKey())
+            ->contains(fn (array $node) => $node['item'] === $class);
+
+        return $placed || blank($class::getNavigationParentItem());
+    }
+
+    /**
      * Da chiamare a ogni modifica di un nodo (lo fa MenuNode)
      */
     public static function forget(string $panel, ?int $companyId = null): void

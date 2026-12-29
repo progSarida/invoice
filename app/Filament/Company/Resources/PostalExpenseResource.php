@@ -39,6 +39,8 @@ use function PHPUnit\Framework\isNull;
 
 class PostalExpenseResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = PostalExpense::class;
 
     public static ?string $pluralModelLabel = 'Spese di notifica';

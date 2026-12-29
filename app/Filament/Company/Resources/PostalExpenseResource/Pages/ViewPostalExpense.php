@@ -50,7 +50,10 @@ class ViewPostalExpense extends ViewRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(fn() => $nextSBail !== null)
                 ->action(fn() => $this->redirect(PostalExpenseResource::getUrl('view', ['record' => $nextSBail->id]))),
-            Actions\EditAction::make(),
+            // Actions\EditAction::make(),
+            Actions\EditAction::make()
+                // ->disabledWhenRecordLocked(),           // disabilitato se la spesa o la fattura collegata sono in modifica da un altro utente [Ticket 333]
+                ->disabledWhenRecordLocked(fn (PostalExpense $record) => EditPostalExpense::editDeniedReason($record)),    // anche se la spesa è collegata a una fattura [Ticket 333]
         ];
     }
 }

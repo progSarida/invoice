@@ -3,6 +3,7 @@
 namespace App\Filament\Company\Resources\NewInvoiceResource\Pages;
 
 use App\Filament\Support\ScrollsFilteredNavigation;
+use App\Services\RecordLocks;
 use App\Enums\PaymentStatus;
 use App\Enums\ReversalGroupType;
 use App\Enums\SdiStatus;
@@ -34,6 +35,9 @@ class ViewNewInvoice extends ViewRecord
 {
     // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
     use ScrollsFilteredNavigation;
+
+    // anche la visualizzazione blocca la fattura, perché ha pulsanti che la modificano [Ticket 333]
+    use \App\Filament\Support\LocksRecordWhileViewing;
 
     protected static string $resource = NewInvoiceResource::class;
 
@@ -157,10 +161,12 @@ class ViewNewInvoice extends ViewRecord
                             ->info()
                             ->send();
                     })
-                    ->disabled(function (Invoice $record) {
-                        // return $record->service_code != null;
-                        return $record->sdi_status->lockUpdate();
-                    })
+                    // ->disabled(function (Invoice $record) {
+                    //     // return $record->service_code != null;
+                    //     return $record->sdi_status->lockUpdate();
+                    // })
+                    ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
+                    ->disabled(fn (Invoice $record, $livewire) => $record->sdi_status->lockUpdate() || RecordLocks::actionBlockReason($record, $livewire) !== null)   // la macro sopra imposta tooltip e stile, qui si mantiene anche il blocco per stato [Ticket 333]
                     ->form([
                         TextInput::make('password')
                             ->label('Password SOAP')
@@ -174,6 +180,7 @@ class ViewNewInvoice extends ViewRecord
                     ->icon('fluentui-mail-dismiss-20-o')
                     ->color(Color::rgb('rgb(255, 0, 0)'))
                     ->visible(fn ($record) => $record->sdi_status == SdiStatus::RIFIUTATA)
+                    ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
                     ->requiresConfirmation()
                     ->modalHeading('Selezione tipo rifiuto')
                     ->modalDescription('Seleziona il tipo di rifiuto per il documento')
@@ -206,6 +213,7 @@ class ViewNewInvoice extends ViewRecord
                     ->icon('fluentui-mail-error-20-o')
                     ->color(Color::rgb('rgb(255, 0, 0)'))
                     ->visible(fn ($record) => $record->sdi_status == SdiStatus::SCARTATA)
+                    ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
                     ->requiresConfirmation()
                     ->modalHeading('Selezione tipo scarto')
                     ->modalDescription('Seleziona il tipo di scarto per il documento')
@@ -240,6 +248,7 @@ class ViewNewInvoice extends ViewRecord
                     ->label('Duplica')
                     ->icon('heroicon-o-document-duplicate')
                     ->color('warning')
+                    ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
                     ->requiresConfirmation()
                     ->modalHeading('Duplica Fattura')
                     ->modalDescription('Vuoi creare una copia di questa fattura? La nuova fattura avrà un nuovo numero e una nuova data.')
@@ -390,6 +399,7 @@ Log::info('Notifica');
                     ->label('Crea Nota di credito')
                     ->icon('heroicon-o-document-duplicate')
                     ->color('warning')
+                    ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
                     ->requiresConfirmation()
                     ->modalHeading('Crea nota di credito')
                     ->modalDescription('Vuoi creare una nota di credito per questa fattura?')
@@ -516,6 +526,7 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                     ->icon('heroicon-o-document-duplicate')
                     ->color('warning')
                     ->visible(fn($record) => $record->docType->name == 'TD00')
+                    ->disabledWhenRecordLocked()                                            // disabilitato se in modifica da un altro utente [Ticket 333]
                     ->requiresConfirmation()
                     ->modalHeading('Converti in Fattura')
                     ->modalDescription('Vuoi convertire il preavviso di fattura in una fattura?')
@@ -540,7 +551,8 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                                 ->send();
 
                             // Reindirizza alla nuova fattura
-                            return redirect($this->getResource()::getUrl('edit', ['record' => $record]));
+                            // return redirect($this->getResource()::getUrl('edit', ['record' => $record]));
+                            return redirect($this->getResource()::getUrl('view', ['record' => $record]));        // Converti porta in visualizzazione [Ticket 333]
 
                         } catch (\Exception $e) {
                             if (DB::transactionLevel() > 0) {
@@ -679,7 +691,8 @@ Log::info('===== FINE AZIONE NOTA CREDITO =====');
                                             && $record->sdi_status != SdiStatus::RIFIUTATA                              // posso modificare se è stata rifiutata
                                             && $record->sdi_status != SdiStatus::SCARTATA                               // posso modificare se è stata scartata
                                             && $record->sdi_status != SdiStatus::PREAVVISO                              // posso modificare se è un preavviso
-                                            && $record->sdi_status != SdiStatus::QUADRATURA),                           // posso modificare se è una quadratura saldi
+                                            && $record->sdi_status != SdiStatus::QUADRATURA)                            // posso modificare se è una quadratura saldi
+                    ->disabledWhenRecordLocked(),                                                                       // disabilitato se in modifica da un altro utente [Ticket 333]
             ])
             ->label('Operazioni')
             ->icon('heroicon-m-ellipsis-vertical')

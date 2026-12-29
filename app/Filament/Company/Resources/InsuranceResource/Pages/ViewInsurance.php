@@ -17,7 +17,8 @@ class ViewInsurance extends ViewRecord
                 ->label('Indietro')
                 ->url($this->getResource()::getUrl('index'))
                 ->color('gray'),
-            Actions\EditAction::make(),
+            // Actions\EditAction::make(),
+            Actions\EditAction::make()->disabledWhenRecordLocked(),     // disattivato se un altro utente è in modifica [Ticket 333]
         ];
     }
 }

@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class BankAccountResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = BankAccount::class;
 
     public static ?string $pluralModelLabel = 'Conti correnti';
@@ -36,10 +38,11 @@ class BankAccountResource extends Resource
         return ["Iban"=>$record->iban, "bic"=>$record->bic];
     }
 
-    public static function getGlobalSearchResultUrl(Model $record): string
-    {
-        return BankAccountResource::getUrl('edit', ['record' => $record]);
-    }
+    // sostituito da GlobalSearchToView: la ricerca globale porta in visualizzazione [Ticket 333]
+    // public static function getGlobalSearchResultUrl(Model $record): string
+    // {
+    //     return BankAccountResource::getUrl('edit', ['record' => $record]);
+    // }
 
     public static function form(Form $form): Form
     {
@@ -136,7 +139,9 @@ class BankAccountResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina conti in modifica da altri [Ticket 333]
                 ]),
             ]);
     }

@@ -33,6 +33,8 @@ use Illuminate\Database\Query\JoinClause;
 
 class BailResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = Bail::class;
     public static ?string $pluralModelLabel = 'Polizze';
     public static ?string $modelLabel = 'Polizza';
@@ -390,7 +392,8 @@ class BailResource extends Resource
                                     ->actions([
                                         \Filament\Notifications\Actions\Action::make('edit')
                                             ->label('Vai al contratto')
-                                            ->url(NewContractResource::getUrl('edit', ['record' => $contract?->id]))
+                                            // ->url(NewContractResource::getUrl('edit', ['record' => $contract?->id]))
+                                            ->url(NewContractResource::getUrl('view', ['record' => $contract?->id]))      // le notifiche portano in visualizzazione [Ticket 333]
                                             ->openUrlInNewTab()
                                             ->color('warning'),
                                     ])
@@ -1057,7 +1060,9 @@ class BailResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina polizze in modifica da altri [Ticket 333]
                 ]),
             ]);
     }

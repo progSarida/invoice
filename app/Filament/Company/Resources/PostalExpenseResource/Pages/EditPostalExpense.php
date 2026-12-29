@@ -3,12 +3,16 @@
 namespace App\Filament\Company\Resources\PostalExpenseResource\Pages;
 
 use App\Filament\Company\Resources\PostalExpenseResource;
+use App\Filament\Support\LocksRecordWhileEditing;
 use App\Models\PostalExpense;
 use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class EditPostalExpense extends EditRecord
 {
+    use LocksRecordWhileEditing;                // blocco in modifica, anche quando la fattura collegata è in modifica da un altro utente [Ticket 333]
+
     protected static string $resource = PostalExpenseResource::class;
 
     protected function getHeaderActions(): array
@@ -52,7 +56,46 @@ class EditPostalExpense extends EditRecord
 
     protected function getRedirectUrl(): ?string
     {
-        return $this->getResource()::getUrl('edit', ['record' => $this->record]);
+        // return $this->getResource()::getUrl('edit', ['record' => $this->record]);
+        return static::editOrViewUrl($this->record);            // collegata a una fattura con questo salvataggio: va in visualizzazione [Ticket 333]
+    }
+
+    /**
+     * Spesa collegata a una fattura (o a un preavviso): non si modifica più; per modificarla va eliminata
+     * la voce relativa nella fattura, che la scollega [Ticket 333]
+     */
+    protected static function editBlockReason(Model $record): ?string
+    {
+        if (! $record->reinvoice_id) {
+            return null;
+        }
+
+        $invoice = $record->reInvoice;
+
+        $target = match (true) {
+            ! $invoice => 'a una fattura',
+            $invoice->isNotice() => 'a un preavviso',
+            default => 'alla fattura ' . $invoice->getNewInvoiceNumber(),
+        };
+
+        $where = $invoice?->isNotice() ? 'nel preavviso' : 'nella fattura';
+
+        return "La spesa è collegata {$target}: per modificarla elimina la voce relativa {$where}.";
+    }
+
+    /**
+     * Motivo per cui "Elimina allegato" (Allegato notifica, Allegato atto) è disattivato, o null [Ticket 333]:
+     * spesa collegata a una fattura, spesa (o la sua fattura o il suo cliente) in modifica da un altro utente,
+     * modulo in sola visualizzazione (pagina o finestra di visualizzazione)
+     */
+    public static function attachmentDeleteBlockReason($record, $component): ?string
+    {
+        if (! $record instanceof PostalExpense) {
+            return null;                                     // creazione: non c'è ancora niente da eliminare
+        }
+
+        return static::editDeniedReason($record)
+            ?? ($component?->isDisabled() ? 'Sola visualizzazione: per eliminare l\'allegato apri la spesa in modifica.' : null);
     }
 
     protected function getFormActions(): array

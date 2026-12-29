@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\Auth;
 
 class ShipmentTypeResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = ShipmentType::class;
     public static ?string $pluralModelLabel = 'Modalità di invio';
     public static ?string $modelLabel = 'Modalità di invio';
@@ -94,11 +96,14 @@ class ShipmentTypeResource extends Resource
             ->actions([
                 Tables\Actions\ViewAction::make(),
                 // Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                // Tables\Actions\DeleteAction::make(),
+                Tables\Actions\DeleteAction::make()->disabledWhenRecordLocked(),     // disattivato se un altro utente è in modifica [Ticket 333]
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina tipi di spedizione in modifica da altri [Ticket 333]
                 ]),
             ]);
     }

@@ -42,7 +42,8 @@ class ListAttachments extends ListRecords
                                 ])
                             )
                                 ->setPaper('A4', 'landscape')
-                                ->stream();
+                                // ->stream();
+                                ->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
                         }, 'Allegati.pdf');
 
                     Notification::make()

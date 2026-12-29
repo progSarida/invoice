@@ -49,7 +49,8 @@ class ListBails extends ListRecords
                                     'isFontSubsettingEnabled' => true, // Ottimizza i font
                                 ]);
 
-                            echo $pdf->stream();
+                            // echo $pdf->stream();
+                            echo $pdf->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
                         }, $fileName);
 
                     Notification::make()

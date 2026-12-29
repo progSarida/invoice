@@ -1040,7 +1040,8 @@ class ListSuppliers extends ListRecords
                 ])
             )
                 ->setPaper('A4', 'portrait')
-                ->stream();
+                // ->stream();
+                ->output();     // output(): solo il PDF; stream() dentro streamDownload metteva le intestazioni HTTP nel file prima di %PDF
         }, "Partitario{$supplierName}{$type}{$span}.pdf");
     }
 

@@ -8,6 +8,8 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditBankAccount extends EditRecord
 {
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
+
     protected static string $resource = BankAccountResource::class;
 
     protected function getRedirectUrl(): string

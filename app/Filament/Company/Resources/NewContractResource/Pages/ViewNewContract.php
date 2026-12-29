@@ -184,7 +184,9 @@ class ViewNewContract extends ViewRecord
                             echo $fpdi->Output('S');
                         }, $fileName);
                     }),
-                Actions\EditAction::make(),
+                // Actions\EditAction::make(),
+                Actions\EditAction::make()
+                    ->disabledWhenRecordLocked(),           // disabilitato se il contratto è in modifica da un altro utente [Ticket 333]
             ])
             ->label('Operazioni')
             ->icon('heroicon-m-ellipsis-vertical')

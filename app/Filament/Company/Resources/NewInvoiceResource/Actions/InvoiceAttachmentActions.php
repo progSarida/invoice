@@ -21,6 +21,7 @@ class InvoiceAttachmentActions
             ->label('Carica allegati')
             ->icon('heroicon-o-document-arrow-up')
             ->color('info')
+            ->disabledWhenRecordLocked()                            // disabilitato se in modifica da un altro utente [Ticket 333]
             ->modalSubmitActionLabel('Carica')
             ->modalWidth('lg')
             ->form([
@@ -59,6 +60,7 @@ class InvoiceAttachmentActions
             ->label('Elimina allegati')
             ->icon('heroicon-o-trash')
             ->color('danger')
+            ->disabledWhenRecordLocked()                            // disabilitato se in modifica da un altro utente [Ticket 333]
             ->form([
                 Select::make('files_to_delete')
                     ->label('Seleziona i file da eliminare')

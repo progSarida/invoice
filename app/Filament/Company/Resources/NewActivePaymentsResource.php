@@ -17,6 +17,7 @@ use App\Models\NewActivePayments;
 use App\Models\Sectional;
 use App\Policies\ActivePaymentsPolicy;
 use App\Services\CurrencyService;
+use App\Services\RecordLocks;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Forms;
@@ -256,6 +257,7 @@ class NewActivePaymentsResource extends Resource
                         }
                     })
                     ->required()
+                    ->rule(fn () => RecordLocks::parentRule(Invoice::class, 'La fattura', 'riscossioni'))           // non su una fattura aperta da un altro utente [Ticket 333]
                     ->validationMessages([
                         'required' => 'La fattura è obbligatoria.',
                     ])
@@ -604,20 +606,29 @@ class NewActivePaymentsResource extends Resource
                     ->label('Validato')
                     ->boolean()
                     ->sortable()
+                    // ->tooltip(fn (\App\Models\ActivePayments $record) => !auth()->user()->can('update', $record)
+                    //     ? '' : ($record->validated
+                    //     ? 'Annulla validazione pagamento.'
+                    //     : 'Valida pagamento.')
+                    // )
                     ->tooltip(fn (\App\Models\ActivePayments $record) => !auth()->user()->can('update', $record)
-                        ? '' : ($record->validated
+                        ? '' : (($lock = RecordLocks::lockedByOther($record))                // riscossione o sua fattura in modifica da un altro utente [Ticket 333]
+                        ? RecordLocks::reason($lock, $record)
+                        : ($record->validated
                         ? 'Annulla validazione pagamento.'
-                        : 'Valida pagamento.')
+                        : 'Valida pagamento.'))
                     )
                     ->disabled(function (\App\Models\ActivePayments $record) {
                         // Disabilita se l'utente NON può aggiornare il record
-                        return !auth()->user()->can('update', $record);
+                        // return !auth()->user()->can('update', $record);
+                        return !auth()->user()->can('update', $record) || RecordLocks::lockedByOther($record);    // [Ticket 333]
                     })
                     ->action(
                         Tables\Actions\Action::make('toggleValidated')
                             ->requiresConfirmation()
                             ->disabled(function (\App\Models\ActivePayments $record) {
-                                return !auth()->user()->can('update', $record);
+                                // return !auth()->user()->can('update', $record);
+                                return !auth()->user()->can('update', $record) || RecordLocks::lockedByOther($record);    // [Ticket 333]
                             })
                             ->modalHeading(fn (\App\Models\ActivePayments $record) => $record->validated
                                 ? 'Rimuovere validazione?'
@@ -989,9 +1000,12 @@ class NewActivePaymentsResource extends Resource
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make()
-                        ->visible(fn (): bool => Auth::user()->isManager()),
+                        ->visible(fn (): bool => Auth::user()->isManager())
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina riscossioni bloccate (o con la fattura aperta da altri) [Ticket 333]
                 ]),
             ]);
+            // ->checkIfRecordIsSelectableUsing(fn (Model $record): bool => ! RecordLocks::lockedByOther($record));    // righe bloccate (riscossione o sua fattura in modifica da altri) non selezionabili [Ticket 333]
+            //   tolto: Filament lo valuta su tutti i record filtrati a ogni caricamento (lento); controllo spostato nel before dell'eliminazione
     }
 
     public static function getRelations(): array

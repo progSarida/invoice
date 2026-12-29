@@ -20,6 +20,8 @@ use Illuminate\Contracts\Support\Htmlable;
 
 class ContractResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = Contract::class;
 
     public static ?string $pluralModelLabel = 'Contratti archiviati';
@@ -49,10 +51,11 @@ class ContractResource extends Resource
         return ["Tipo"=>$record->type->getLabel(),"Numero"=>$record->number ,"Entrata"=>$record->tax_type->getDescription()];
     }
 
-    public static function getGlobalSearchResultUrl(Model $record): string
-    {
-        return ContractResource::getUrl('edit', ['record' => $record]);
-    }
+    // sostituito da GlobalSearchToView: la ricerca globale porta in visualizzazione [Ticket 333]
+    // public static function getGlobalSearchResultUrl(Model $record): string
+    // {
+    //     return ContractResource::getUrl('edit', ['record' => $record]);
+    // }
 
     public static function form(Form $form): Form
     {

@@ -205,6 +205,7 @@ class PassivePaymentResource extends Resource
                     // ->required()
                     // facoltativa: senza fattura il pagamento è anticipato (fornitore obbligatorio)
                     ->required(fn ($get) => !$get('without_invoice'))                       // solo per il pagamento di una fattura (convalidata anche da nascosta, perché salvata)
+                    ->rule(fn () => \App\Services\RecordLocks::parentRule(PassiveInvoice::class, 'La fattura', 'pagamenti'))   // [Ticket 333] niente pagamenti nuovi su una fattura in modifica da un altro
                     ->disabled(fn ($get) => $get('validated'))
                     ->visible(fn ($get) => !$get('without_invoice'))
                     ->dehydratedWhenHidden()                                                // salvata vuota quando si passa al pagamento in assenza di fattura
@@ -471,20 +472,29 @@ class PassivePaymentResource extends Resource
                     ->label('Validato')
                     ->boolean()
                     ->sortable()
+                    // ->tooltip(fn (\App\Models\PassivePayment $record) => !auth()->user()->can('update', $record)
+                    //     ? '' : ($record->validated
+                    //     ? 'Annulla validazione pagamento.'
+                    //     : 'Valida pagamento.')
+                    // )
                     ->tooltip(fn (\App\Models\PassivePayment $record) => !auth()->user()->can('update', $record)
-                        ? '' : ($record->validated
+                        ? '' : (($lock = \App\Services\RecordLocks::lockedByOther($record))   // pagamento o sua fattura in modifica da un altro utente [Ticket 333]
+                        ? \App\Services\RecordLocks::reason($lock, $record)
+                        : ($record->validated
                         ? 'Annulla validazione pagamento.'
-                        : 'Valida pagamento.')
+                        : 'Valida pagamento.'))
                     )
                     ->disabled(function (\App\Models\PassivePayment $record) {
                         // Disabilita se l'utente NON può aggiornare il record
-                        return !auth()->user()->can('update', $record);
+                        // return !auth()->user()->can('update', $record);
+                        return !auth()->user()->can('update', $record) || \App\Services\RecordLocks::lockedByOther($record);    // [Ticket 333]
                     })
                     ->action(
                         Tables\Actions\Action::make('toggleValidated')
                             ->requiresConfirmation()
                             ->disabled(function (\App\Models\PassivePayment $record) {
-                                return !auth()->user()->can('update', $record);
+                                // return !auth()->user()->can('update', $record);
+                                return !auth()->user()->can('update', $record) || \App\Services\RecordLocks::lockedByOther($record);    // [Ticket 333]
                             })
                             ->modalHeading(fn (\App\Models\PassivePayment $record) => $record->validated
                                 ? 'Rimuovere validazione?'
@@ -807,7 +817,9 @@ class PassivePaymentResource extends Resource
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make()
-                        ->visible(fn (): bool => Auth::user()->isManager()),
+                        // ->visible(fn (): bool => Auth::user()->isManager()),
+                        ->visible(fn (): bool => Auth::user()->isManager())
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina pagamenti bloccati (o con la fattura in modifica da altri) [Ticket 333]
                 ]),
             ]);
     }

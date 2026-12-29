@@ -3,6 +3,9 @@
 namespace App\Filament\Company\Resources\NewInvoiceResource\Pages;
 
 use App\Filament\Support\ScrollsFilteredNavigation;
+use App\Filament\Support\LocksRecordWhileEditing;
+use App\Services\RecordLocks;
+use Illuminate\Database\Eloquent\Model;
 use App\Enums\ClientSubType;
 use App\Enums\PaymentStatus;
 use App\Enums\ReversalGroupType;
@@ -42,7 +45,31 @@ class EditNewInvoice extends EditRecord
     // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
     use ScrollsFilteredNavigation;
 
+    // un solo utente alla volta in modifica, con rilascio per inattività [Ticket 333]
+    use LocksRecordWhileEditing;
+
     protected static string $resource = NewInvoiceResource::class;
+
+    /**
+     * Si entra in modifica solo prima dell'invio allo SDI (da inviare, preavviso, quadratura saldi)
+     * o dopo un rifiuto o uno scarto, per indicarne il tipo; con gli altri stati si resta in visualizzazione [Ticket 333]
+     */
+    protected static function editBlockReason(Model $record): ?string
+    {
+        $editable = [
+            SdiStatus::DA_INVIARE,
+            SdiStatus::PREAVVISO,
+            SdiStatus::QUADRATURA,
+            SdiStatus::RIFIUTATA,
+            SdiStatus::SCARTATA,
+        ];
+
+        if (in_array($record->sdi_status, $editable, true)) {
+            return null;
+        }
+
+        return 'Con lo stato "' . ($record->sdi_status?->getLabel() ?? $record->sdi_status?->name) . '" la fattura si può solo visualizzare.';
+    }
 
     #[On('refreshEditPage')]
     public function refreshRecord(): void
@@ -103,7 +130,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDDoc) { return $previousDDoc;})
                 ->action(function () use ($previousDDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousDDoc));                  // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_d_doc')
                 ->label('Data succ.')
@@ -111,7 +139,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDDoc) { return $nextDDoc;})
                 ->action(function () use ($nextDDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextDDoc));                      // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('previous_i_doc')
                 ->label('Id prec.')
@@ -119,7 +148,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousIDoc) { return $previousIDoc;})
                 ->action(function () use ($previousIDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousIDoc));                  // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_doc')
                 ->label('Id succ.')
@@ -127,7 +157,8 @@ class EditNewInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextIDoc) { return $nextIDoc;})
                 ->action(function () use ($nextIDoc) {
-                    $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    // $this->redirect(NewInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextIDoc));                      // in visualizzazione se bloccata o non modificabile [Ticket 333]
                 }),
             Actions\ActionGroup::make([
                 Actions\Action::make('duplica_fattura')
@@ -287,7 +318,8 @@ Log::info('Commit');
                                 ->send();
 
                             // Reindirizza alla nuova fattura
-                            return redirect($this->getResource()::getUrl('edit', ['record' => $newInvoice]));
+                            // return redirect($this->getResource()::getUrl('edit', ['record' => $newInvoice]));
+                            return redirect($this->getResource()::getUrl('view', ['record' => $newInvoice]));     // Duplica porta in visualizzazione [Ticket 333]
 
                         } catch (\Exception $e) {
                             if (DB::transactionLevel() > 0) {
@@ -332,7 +364,8 @@ Log::info('Commit');
                                 ->send();
 
                             // Reindirizza alla nuova fattura
-                            return redirect($this->getResource()::getUrl('edit', ['record' => $record]));
+                            // return redirect($this->getResource()::getUrl('edit', ['record' => $record]));
+                            return redirect($this->getResource()::getUrl('view', ['record' => $record]));        // Converti porta in visualizzazione [Ticket 333]
 
                         } catch (\Exception $e) {
                             if (DB::transactionLevel() > 0) {
@@ -484,6 +517,10 @@ Log::info('Commit');
                                 ->body("La fattura {$record->getNewInvoiceNumber()} è stata messa in coda per l'invio allo SDI. Riceverai una notifica al termine.")
                                 ->info()
                                 ->send();
+
+                            // dopo l'invio si torna in visualizzazione e la fattura non resta bloccata [Ticket 333]
+                            RecordLocks::release($record);
+                            $this->redirect(NewInvoiceResource::getUrl('view', ['record' => $record]));
                         }
                     })
                     ->disabled(function (Invoice $record) {

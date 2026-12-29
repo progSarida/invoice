@@ -293,7 +293,9 @@ class SupplierResource extends Resource
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make()
-                        ->visible(fn (): bool => Auth::user()->isManager()),
+                        // ->visible(fn (): bool => Auth::user()->isManager()),
+                        ->visible(fn (): bool => Auth::user()->isManager())
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina fornitori in modifica da altri [Ticket 333]
                 ]),
             ]);
     }

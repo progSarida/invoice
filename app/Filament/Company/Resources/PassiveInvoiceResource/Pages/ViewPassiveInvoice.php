@@ -117,7 +117,9 @@ class ViewPassiveInvoice extends ViewRecord
                 //         ]);
                 //     })
                 //     ->color(Color::rgb('rgb(51, 204, 51)')),
-                Actions\EditAction::make(),
+                // Actions\EditAction::make(),
+                Actions\EditAction::make()
+                    ->disabledWhenRecordLocked(),           // disabilitato se il record è in modifica da un altro utente [Ticket 333]
             ])
             ->label('Operazioni')
             ->icon('heroicon-m-ellipsis-vertical')

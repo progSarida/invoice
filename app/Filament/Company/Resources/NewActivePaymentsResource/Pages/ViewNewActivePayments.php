@@ -60,7 +60,8 @@ class ViewNewActivePayments extends ViewRecord
                 }),
             Actions\EditAction::make()
                 // Segue lo stato del toggle 'Validato' nel form (live), non solo il valore salvato
-                ->visible(fn () => ! data_get($this->data, 'validated', $this->record->validated)),
+                ->visible(fn () => ! data_get($this->data, 'validated', $this->record->validated))
+                ->disabledWhenRecordLocked(),           // disabilitato se la riscossione o la sua fattura sono aperte da un altro utente [Ticket 333]
         ];
     }
 }

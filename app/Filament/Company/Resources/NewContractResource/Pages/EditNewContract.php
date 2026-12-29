@@ -17,6 +17,8 @@ use setasign\Fpdi\Fpdi;
 
 class EditNewContract extends EditRecord
 {
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
+
     protected static string $resource = NewContractResource::class;
 
     // protected function getRedirectUrl(): string
@@ -64,7 +66,8 @@ class EditNewContract extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDContract) { return $previousDContract;})
                 ->action(function () use ($previousDContract) {
-                    $this->redirect(NewContractResource::getUrl('edit', ['record' => $previousDContract->id]));
+                    // $this->redirect(NewContractResource::getUrl('edit', ['record' => $previousDContract->id]));
+                    $this->redirect(static::editOrViewUrl($previousDContract));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_d_doc')
                 ->label('Inizio succ.')
@@ -72,7 +75,8 @@ class EditNewContract extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDContract) { return $nextDContract;})
                 ->action(function () use ($nextDContract) {
-                    $this->redirect(NewContractResource::getUrl('edit', ['record' => $nextDContract->id]));
+                    // $this->redirect(NewContractResource::getUrl('edit', ['record' => $nextDContract->id]));
+                    $this->redirect(static::editOrViewUrl($nextDContract));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Scorrimento id
             Actions\Action::make('previous_i_doc')
@@ -81,7 +85,8 @@ class EditNewContract extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousIContract) { return $previousIContract;})
                 ->action(function () use ($previousIContract) {
-                    $this->redirect(NewContractResource::getUrl('edit', ['record' => $previousIContract->id]));
+                    // $this->redirect(NewContractResource::getUrl('edit', ['record' => $previousIContract->id]));
+                    $this->redirect(static::editOrViewUrl($previousIContract));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_doc')
                 ->label('Id succ.')
@@ -89,7 +94,8 @@ class EditNewContract extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextIContract) { return $nextIContract;})
                 ->action(function () use ($nextIContract) {
-                    $this->redirect(NewContractResource::getUrl('edit', ['record' => $nextIContract->id]));
+                    // $this->redirect(NewContractResource::getUrl('edit', ['record' => $nextIContract->id]));
+                    $this->redirect(static::editOrViewUrl($nextIContract));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\ActionGroup::make([
                 Actions\Action::make('stampa_pdf')

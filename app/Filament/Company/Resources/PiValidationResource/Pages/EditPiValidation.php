@@ -8,6 +8,8 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditPiValidation extends EditRecord
 {
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica [Ticket 333]
+
     protected static string $resource = PiValidationResource::class;
 
     protected function getHeaderActions(): array

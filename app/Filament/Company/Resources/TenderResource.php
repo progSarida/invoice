@@ -21,6 +21,8 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class TenderResource extends Resource
 {
+    use \App\Filament\Support\GlobalSearchToView;                                  // ricerca globale in visualizzazione [Ticket 333]
+
     protected static ?string $model = Tender::class;
 
     public static ?string $pluralModelLabel = 'Appalti archiviati';
@@ -53,10 +55,11 @@ class TenderResource extends Resource
         ];
     }
 
-    public static function getGlobalSearchResultUrl(Model $record): string
-    {
-        return TenderResource::getUrl('edit', ['record' => $record]);
-    }
+    // sostituito da GlobalSearchToView: la ricerca globale porta in visualizzazione [Ticket 333]
+    // public static function getGlobalSearchResultUrl(Model $record): string
+    // {
+    //     return TenderResource::getUrl('edit', ['record' => $record]);
+    // }
 
     public static function form(Form $form): Form
     {

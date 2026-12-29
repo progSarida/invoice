@@ -63,7 +63,9 @@ class ViewSupplier extends ViewRecord
                 ->action(function () use ($nextISupplier) {
                     $this->redirect(SupplierResource::getUrl('view', ['record' => $nextISupplier->id]));
                 }),
-            Actions\EditAction::make(),
+            // Actions\EditAction::make(),
+            Actions\EditAction::make()
+                ->disabledWhenRecordLocked(),           // disabilitato se il record è in modifica da un altro utente [Ticket 333]
         ];
     }
 }

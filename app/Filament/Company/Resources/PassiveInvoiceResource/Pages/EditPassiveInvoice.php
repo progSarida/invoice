@@ -27,6 +27,7 @@ class EditPassiveInvoice extends EditRecord
 {
     // scorrimento prec./succ. limitato all'elenco filtrato [Ticket 182, 184]
     use ScrollsFilteredNavigation;
+    use \App\Filament\Support\LocksRecordWhileEditing;          // un solo utente in modifica: copre operazioni, voci e pagamenti della fattura [Ticket 333]
 
     protected static string $resource = PassiveInvoiceResource::class;
 
@@ -81,7 +82,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousDDoc) { return $previousDDoc;})
                 ->action(function () use ($previousDDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousDDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_d_doc')
                 ->label('Data succ.')
@@ -89,7 +91,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextDDoc) { return $nextDDoc;})
                 ->action(function () use ($nextDDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextDDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextDDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('previous_i_doc')
                 ->label('Id prec.')
@@ -97,7 +100,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-left-circle')
                 ->visible(function () use ($previousIDoc) { return $previousIDoc;})
                 ->action(function () use ($previousIDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $previousIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($previousIDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             Actions\Action::make('next_i_doc')
                 ->label('Id succ.')
@@ -105,7 +109,8 @@ class EditPassiveInvoice extends EditRecord
                 ->icon('heroicon-o-arrow-right-circle')
                 ->visible(function () use ($nextIDoc) { return $nextIDoc;})
                 ->action(function () use ($nextIDoc) {
-                    $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    // $this->redirect(PassiveInvoiceResource::getUrl('edit', ['record' => $nextIDoc->id]));
+                    $this->redirect(static::editOrViewUrl($nextIDoc));     // visualizzazione se la destinazione è bloccata o non modificabile [Ticket 333]
                 }),
             // Pagamenti registrati prima dell'arrivo della fattura (anticipati): elenco cliccabile per collegarli alla fattura.
             // Visibile solo a chi può creare o modificare i pagamenti e solo se il fornitore ha pagamenti anticipati.
@@ -126,6 +131,7 @@ class EditPassiveInvoice extends EditRecord
                         'type' => $payment->payment_type ? PaymentType::tryFrom(strtolower($payment->payment_type))?->getLabel() : null,  // sul passivo è salvato il codice (MP05)
                         'note' => $payment->note,
                         'comparison' => $this->compareWithResidual($payment, $record),
+                        'locked' => ($lock = \App\Services\RecordLocks::lockedByOther($payment)) ? \App\Services\RecordLocks::reason($lock, $payment) : null,  // in modifica da un altro utente: non si collega [Ticket 333]
                     ]),
                 ]))
                 ->modalSubmitAction(false)                                                      // il collegamento avviene cliccando il pagamento
@@ -242,7 +248,18 @@ class EditPassiveInvoice extends EditRecord
                                 ->toArray())
                             ->default(fn (PassiveInvoice $record) => $record->parent_id)
                             ->searchable()
-                            ->required(),
+                            ->required()
+                            // [Ticket 333] il collegamento ricalcola il totale note della fattura scelta e di quella collegata prima:
+                            // non si fa se una delle due è in modifica da un altro utente (salvando riscriverebbe il totale vecchio)
+                            ->rule(fn (PassiveInvoice $record) => function (string $attribute, $value, \Closure $fail) use ($record): void {
+                                foreach (array_unique(array_filter([$value, $record->parent_id])) as $id) {
+                                    if (($invoice = PassiveInvoice::find($id)) && ($lock = \App\Services\RecordLocks::lockedByOther($invoice))) {
+                                        $which = (string) $id === (string) $record->parent_id && (string) $id !== (string) $value ? 'La fattura collegata finora' : 'La fattura scelta';
+                                        $fail("{$which} (n. {$invoice->number}) è " . lcfirst(\App\Services\RecordLocks::reason($lock)) . ': non si può collegare la nota.');
+                                        return;
+                                    }
+                                }
+                            }),
                     ])
                     ->action(function (PassiveInvoice $record, array $data) {
                         $oldParent = $record->parent;
@@ -384,6 +401,11 @@ class EditPassiveInvoice extends EditRecord
 
                 if ($reason = $this->getAdvanceLinkBlockReason($record)) {
                     Notification::make()->title('Collegamento non consentito')->body($reason)->danger()->send();
+                    return;
+                }
+
+                if ($lock = \App\Services\RecordLocks::lockedByOther($payment)) {                // pagamento aperto in modifica da un altro utente [Ticket 333]
+                    Notification::make()->title('Collegamento non consentito')->body('Il pagamento è ' . lcfirst(\App\Services\RecordLocks::reason($lock, $payment)) . '.')->danger()->send();
                     return;
                 }
 

@@ -8,6 +8,7 @@ use App\Filament\Company\Resources\PassivePaymentResource;
 use App\Models\PassivePayment;
 use App\Models\PiValidation;
 use App\Services\CurrencyService;
+use App\Services\RecordLocks;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -233,7 +234,10 @@ class PassivePaymentsRelationManager extends RelationManager
                 Tables\Columns\ToggleColumn::make('validated')
                     ->label('Validato')
                     ->sortable()
-                    ->disabled(fn ($record) => !Auth::user()?->can('update', $record))
+                    // ->disabled(fn ($record) => !Auth::user()?->can('update', $record))
+                    ->disabled(fn ($record, $livewire) => !Auth::user()?->can('update', $record)
+                        || RecordLocks::actionBlockReason($record, $livewire) !== null)    // anche se il pagamento è in modifica da un altro utente [Ticket 333]
+                    ->tooltip(fn ($record, $livewire) => RecordLocks::actionBlockReason($record, $livewire))
                     ->afterStateUpdated(function (PassivePayment $record, bool $state) {
                         if ($state) {
                             $record->validation_date = today();
@@ -280,6 +284,7 @@ class PassivePaymentsRelationManager extends RelationManager
                         }
                     })
                     ->after(fn () => $this->dispatch('refreshEditPage'))
+                    ->disabledWhenRecordLocked()                    // disabilitato se il blocco della fattura non è più di chi la sta modificando [Ticket 333]
                     ->modalWidth('6xl'),
             ])
             ->actions([
@@ -290,12 +295,14 @@ class PassivePaymentsRelationManager extends RelationManager
                 Tables\Actions\EditAction::make()
                     ->modalHeading('Modifica pagamento')
                     ->visible(fn ($record) => !$record->validated && Auth::user()?->can('update', PassivePayment::class))
+                    ->disabledWhenRecordLocked()                    // disabilitato se il pagamento è in modifica da un altro utente [Ticket 333]
                     ->modalWidth('6xl'),
                 // pagamento validato (non più modificabile) ancora senza allegato: si può solo aggiungerlo [Ticket 295]
                 Tables\Actions\Action::make('attach')
                     ->label('Allegato')
                     ->icon('heroicon-o-paper-clip')
                     ->visible(fn (PassivePayment $record) => $record->validated && blank($record->attachment_path) && Auth::user()?->can('update', PassivePayment::class))
+                    ->disabledWhenRecordLocked()                    // [Ticket 333]
                     ->modalHeading('Allega documento al pagamento')
                     ->modalSubmitActionLabel('Salva')
                     ->form([
@@ -316,6 +323,7 @@ class PassivePaymentsRelationManager extends RelationManager
                     ->color('warning')
                     ->visible(fn ($record) => !$record->validated && Auth::user()?->can('update', PassivePayment::class))
                     ->requiresConfirmation()
+                    ->disabledWhenRecordLocked()                    // [Ticket 333]
                     ->modalHeading('Scollega pagamento')
                     ->modalDescription('Il pagamento viene tolto dalla fattura e torna tra i pagamenti anticipati del fornitore, pronto per essere collegato a un\'altra fattura.')
                     ->modalSubmitActionLabel('Scollega')
@@ -345,7 +353,8 @@ class PassivePaymentsRelationManager extends RelationManager
                         $this->refreshPassivePayments();                                        // e il pulsante "Nuovo" della scheda
                     }),
                 Tables\Actions\DeleteAction::make()
-                    ->visible(fn ($record) => !$record->validated && Auth::user()?->can('delete', PassivePayment::class)),
+                    ->visible(fn ($record) => !$record->validated && Auth::user()?->can('delete', PassivePayment::class))
+                    ->disabledWhenRecordLocked(),                   // [Ticket 333]
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
@@ -353,6 +362,8 @@ class PassivePaymentsRelationManager extends RelationManager
                     // stesse condizioni dell'eliminazione sulla riga: permesso di eliminazione e solo pagamenti non validati
                     Tables\Actions\DeleteBulkAction::make()
                         ->visible(fn () => Auth::user()?->can('delete', PassivePayment::class))
+                        ->disabledWhenRecordLocked()                // [Ticket 333]
+                        ->before(fn (Collection $records, Tables\Actions\DeleteBulkAction $action) => RecordLocks::cancelBulkIfLocked($records, $action))   // non elimina pagamenti aperti da altri [Ticket 333]
                         ->action(function (Collection $records) {
                             $deletable = $records->reject(fn (PassivePayment $payment) => $payment->validated);
                             $deletable->each->delete();                                         // uno alla volta: il modello aggiorna il totale pagato della fattura

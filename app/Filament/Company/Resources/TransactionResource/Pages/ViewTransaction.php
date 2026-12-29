@@ -14,12 +14,36 @@ class ViewTransaction extends ViewRecord
     protected function getHeaderActions(): array
     {
         $currentTransaction = $this->record;
+        // // Precedente per ID: semplicemente ID minore
+        // $previousITransaction = Transaction::where('id', '<', $currentTransaction->id)->orderBy('id', 'desc')->first();
+        // // Successivo per ID: semplicemente ID maggiore
+        // $nextITransaction = Transaction::where('id', '>', $currentTransaction->id)->orderBy('id', 'asc')->first();
+        // // Precedente per date: data precedente O stessa data con ID minore
+        // $previousDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+                // $query->where('date', '<', $currentTransaction->date)
+                    // ->orWhere(function ($q) use ($currentTransaction) {
+                        // $q->where('date', '=', $currentTransaction->date)
+                        // ->where('id', '<', $currentTransaction->id);
+                    // });
+            // })
+            // ->orderBy('date', 'desc')->orderBy('id', 'desc')->first();
+        // // Successivo per date: data successiva O stessa data con ID maggiore
+        // $nextDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+                // $query->where('date', '>', $currentTransaction->date)
+                    // ->orWhere(function ($q) use ($currentTransaction) {
+                        // $q->where('date', '=', $currentTransaction->date)
+                        // ->where('id', '>', $currentTransaction->id);
+                    // });
+            // })
+            // ->orderBy('date', 'asc')->orderBy('id', 'asc')->first();
+        // [Ticket 333] scorrimento limitato all'azienda della registrazione: prima scorreva le registrazioni di tutte le aziende
+        $sameCompany = fn () => Transaction::where('company_id', $currentTransaction->company_id);
         // Precedente per ID: semplicemente ID minore
-        $previousITransaction = Transaction::where('id', '<', $currentTransaction->id)->orderBy('id', 'desc')->first();
+        $previousITransaction = $sameCompany()->where('id', '<', $currentTransaction->id)->orderBy('id', 'desc')->first();
         // Successivo per ID: semplicemente ID maggiore
-        $nextITransaction = Transaction::where('id', '>', $currentTransaction->id)->orderBy('id', 'asc')->first();
+        $nextITransaction = $sameCompany()->where('id', '>', $currentTransaction->id)->orderBy('id', 'asc')->first();
         // Precedente per date: data precedente O stessa data con ID minore
-        $previousDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+        $previousDTransaction = $sameCompany()->where(function ($query) use ($currentTransaction) {
                 $query->where('date', '<', $currentTransaction->date)
                     ->orWhere(function ($q) use ($currentTransaction) {
                         $q->where('date', '=', $currentTransaction->date)
@@ -28,7 +52,7 @@ class ViewTransaction extends ViewRecord
             })
             ->orderBy('date', 'desc')->orderBy('id', 'desc')->first();
         // Successivo per date: data successiva O stessa data con ID maggiore
-        $nextDTransaction = Transaction::where(function ($query) use ($currentTransaction) {
+        $nextDTransaction = $sameCompany()->where(function ($query) use ($currentTransaction) {
                 $query->where('date', '>', $currentTransaction->date)
                     ->orWhere(function ($q) use ($currentTransaction) {
                         $q->where('date', '=', $currentTransaction->date)
@@ -75,7 +99,9 @@ class ViewTransaction extends ViewRecord
                 ->action(function () use ($nextITransaction) {
                     $this->redirect(TransactionResource::getUrl('view', ['record' => $nextITransaction->id]));
                 }),
-            Actions\EditAction::make(),
+            // Actions\EditAction::make(),
+            Actions\EditAction::make()
+                ->disabledWhenRecordLocked(),           // disabilitato se la registrazione è in modifica da un altro utente [Ticket 333]
         ];
     }
 }

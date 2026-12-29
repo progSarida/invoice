@@ -129,6 +129,8 @@ class TemplateResource extends Resource
                     ->onIcon('heroicon-m-check')
                     ->offColor('danger')
                     ->offIcon('heroicon-m-x-mark')
+                    ->disabled(fn (Template $record): bool => \App\Services\RecordLocks::lockedByOther($record) !== null)   // modello in modifica da un altro utente [Ticket 333]
+                    ->tooltip(fn (Template $record): ?string => ($lock = \App\Services\RecordLocks::lockedByOther($record)) ? \App\Services\RecordLocks::reason($lock, $record) : null)
                     ->extraAttributes([
                         'class' => 'opacity-75 hover:opacity-100 transition-opacity',
                     ]),
@@ -227,11 +229,14 @@ class TemplateResource extends Resource
                         }
                     })
                     ->openUrlInNewTab(),
-                Tables\Actions\DeleteAction::make(),
+                // Tables\Actions\DeleteAction::make(),
+                Tables\Actions\DeleteAction::make()->disabledWhenRecordLocked(),     // disattivato se un altro utente è in modifica [Ticket 333]
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (\Illuminate\Support\Collection $records, Tables\Actions\DeleteBulkAction $action) => \App\Services\RecordLocks::cancelBulkIfLocked($records, $action)),   // non elimina modelli in modifica da altri [Ticket 333]
                 ]),
             ]);
     }
